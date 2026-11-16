@@ -9,7 +9,7 @@ pub trait Runner {
     fn status(&self, cmd: &[&str]) -> Result<i32>;
     /// Run capturing stdout; error on nonzero exit.
     fn output(&self, cmd: &[&str], stdin: Option<&[u8]>) -> Result<Vec<u8>>;
-    /// Start in its own process group with null stdio and do not wait.
+    /// Start in a new session (setsid) with null stdio and do not wait.
     fn spawn_detached(&self, cmd: &[&str]) -> Result<()>;
     /// Whether `prog` is an executable on PATH.
     fn which(&self, prog: &str) -> bool;
@@ -70,8 +70,16 @@ impl Runner for SystemRunner {
         let mut c = build(cmd)?;
         c.stdin(Stdio::null())
             .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .process_group(0);
+            .stderr(Stdio::null());
+        // SAFETY: setsid is async-signal-safe and touches no shared state.
+        unsafe {
+            c.pre_exec(|| {
+                if libc::setsid() == -1 {
+                    return Err(std::io::Error::last_os_error());
+                }
+                Ok(())
+            });
+        }
         c.spawn().map_err(|e| spawn_err(cmd[0], e))?;
         Ok(())
     }
@@ -180,6 +188,27 @@ mod tests {
                 .spawn_detached(&["definitely-not-a-prog-xyz"])
                 .is_err()
         );
+    }
+
+    #[test]
+    fn spawn_detached_starts_new_session() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("sid");
+        let script = format!("echo $$ $(ps -o sid= -p $$) > {}", file.display());
+        SystemRunner.spawn_detached(&["sh", "-c", &script]).unwrap();
+        let mut text = String::new();
+        for _ in 0..100 {
+            text = std::fs::read_to_string(&file).unwrap_or_default();
+            if text.trim().split_whitespace().count() == 2 {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        let mut it = text.split_whitespace();
+        let pid: i32 = it.next().expect("pid recorded").parse().unwrap();
+        let sid: i32 = it.next().expect("sid recorded").parse().unwrap();
+        assert_eq!(sid, pid, "child must be its own session leader");
+        assert_ne!(sid, unsafe { libc::getsid(0) });
     }
 
     #[test]
