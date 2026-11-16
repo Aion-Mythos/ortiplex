@@ -13,6 +13,9 @@ pub trait Runner {
     fn spawn_detached(&self, cmd: &[&str]) -> Result<()>;
     /// Whether `prog` is an executable on PATH.
     fn which(&self, prog: &str) -> bool;
+    /// Run capturing stdout, calling `on_line` for each line (without its
+    /// newline) as it arrives; returns the exit code.
+    fn spawn_lines(&self, cmd: &[&str], on_line: &mut dyn FnMut(&str)) -> Result<i32>;
 }
 
 pub struct SystemRunner;
@@ -84,6 +87,23 @@ impl Runner for SystemRunner {
         Ok(())
     }
 
+    fn spawn_lines(&self, cmd: &[&str], on_line: &mut dyn FnMut(&str)) -> Result<i32> {
+        use std::io::{BufRead, BufReader};
+        let mut child = build(cmd)?
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::inherit())
+            .spawn()
+            .map_err(|e| spawn_err(cmd[0], e))?;
+        let stdout = child.stdout.take().expect("piped stdout");
+        for line in BufReader::new(stdout).split(b'\n') {
+            let line = line.context("reading command output")?;
+            on_line(&String::from_utf8_lossy(&line));
+        }
+        let st = child.wait().context("waiting for command")?;
+        Ok(st.code().unwrap_or_else(|| 128 + st.signal().unwrap_or(0)))
+    }
+
     fn which(&self, prog: &str) -> bool {
         use std::os::unix::fs::PermissionsExt;
         if prog.contains('/') {
@@ -107,6 +127,8 @@ pub struct FakeRunner {
     outputs: std::cell::RefCell<std::collections::VecDeque<Vec<u8>>>,
     statuses: std::cell::RefCell<std::collections::VecDeque<i32>>,
     available: std::cell::RefCell<Option<std::collections::HashSet<String>>>,
+    line_batches: std::cell::RefCell<std::collections::VecDeque<Vec<String>>>,
+    stdins: std::cell::RefCell<Vec<Option<Vec<u8>>>>,
 }
 
 #[cfg(test)]
@@ -121,6 +143,16 @@ impl FakeRunner {
     /// Restrict `which` to these programs (default: everything is available).
     pub fn set_available(&self, progs: &[&str]) {
         *self.available.borrow_mut() = Some(progs.iter().map(|s| s.to_string()).collect());
+    }
+    /// Lines the next `spawn_lines` call will deliver.
+    pub fn push_lines(&self, lines: &[&str]) {
+        self.line_batches
+            .borrow_mut()
+            .push_back(lines.iter().map(|s| s.to_string()).collect());
+    }
+    /// Stdin given to each `output` call, in order.
+    pub fn stdins(&self) -> Vec<Option<Vec<u8>>> {
+        self.stdins.borrow().clone()
     }
     pub fn calls(&self) -> Vec<Vec<String>> {
         self.calls.borrow().clone()
@@ -138,19 +170,32 @@ impl Runner for FakeRunner {
         self.record(cmd);
         Ok(self.statuses.borrow_mut().pop_front().unwrap_or(0))
     }
-    fn output(&self, cmd: &[&str], _stdin: Option<&[u8]>) -> Result<Vec<u8>> {
+    fn output(&self, cmd: &[&str], stdin: Option<&[u8]>) -> Result<Vec<u8>> {
         self.record(cmd);
+        self.stdins.borrow_mut().push(stdin.map(<[u8]>::to_vec));
         Ok(self.outputs.borrow_mut().pop_front().unwrap_or_default())
     }
     fn spawn_detached(&self, cmd: &[&str]) -> Result<()> {
         self.record(cmd);
         Ok(())
     }
+    fn spawn_lines(&self, cmd: &[&str], on_line: &mut dyn FnMut(&str)) -> Result<i32> {
+        self.record(cmd);
+        for l in self
+            .line_batches
+            .borrow_mut()
+            .pop_front()
+            .unwrap_or_default()
+        {
+            on_line(&l);
+        }
+        Ok(self.statuses.borrow_mut().pop_front().unwrap_or(0))
+    }
     fn which(&self, prog: &str) -> bool {
         self.available
             .borrow()
             .as_ref()
-            .map_or(true, |s| s.contains(prog))
+            .is_none_or(|s| s.contains(prog))
     }
 }
 
@@ -199,7 +244,7 @@ mod tests {
         let mut text = String::new();
         for _ in 0..100 {
             text = std::fs::read_to_string(&file).unwrap_or_default();
-            if text.trim().split_whitespace().count() == 2 {
+            if text.split_whitespace().count() == 2 {
                 break;
             }
             std::thread::sleep(std::time::Duration::from_millis(50));
@@ -209,6 +254,18 @@ mod tests {
         let sid: i32 = it.next().expect("sid recorded").parse().unwrap();
         assert_eq!(sid, pid, "child must be its own session leader");
         assert_ne!(sid, unsafe { libc::getsid(0) });
+    }
+
+    #[test]
+    fn spawn_lines_streams_each_line() {
+        let mut got = Vec::new();
+        let code = SystemRunner
+            .spawn_lines(&["sh", "-c", "printf 'a\\nb\\n'; exit 4"], &mut |l| {
+                got.push(l.to_string())
+            })
+            .unwrap();
+        assert_eq!(got, vec!["a", "b"]);
+        assert_eq!(code, 4);
     }
 
     #[test]

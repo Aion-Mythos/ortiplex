@@ -4,6 +4,7 @@ mod cmd;
 mod config;
 mod get;
 mod hypr;
+mod notify;
 mod paths;
 mod pkg;
 mod runner;

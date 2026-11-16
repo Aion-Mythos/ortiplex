@@ -1,3 +1,7 @@
+pub mod clipboard;
+pub mod emoji;
+pub mod shell;
+
 use crate::cli::Commands;
 use crate::config::Config;
 use crate::paths::Paths;
@@ -28,12 +32,14 @@ pub fn run(ctx: &Ctx, cmd: Commands) -> Result<i32> {
             print!("{}", cheat::text());
             Ok(0)
         }
-        Commands::Shell(_)
-        | Commands::Toggle { .. }
+        Commands::Shell(args) => shell::run(ctx.runner, &ctx.paths.cache_dir, &args).map(|()| 0),
+        Commands::Clipboard { delete } => clipboard::run(ctx.runner, delete).map(|()| 0),
+        Commands::Emoji { picker, fetch } => {
+            emoji::run(ctx.runner, &ctx.paths, picker, fetch).map(|()| 0)
+        }
+        Commands::Toggle { .. }
         | Commands::Screenshot(_)
         | Commands::Record(_)
-        | Commands::Clipboard { .. }
-        | Commands::Emoji { .. }
         | Commands::Wallpaper(_)
         | Commands::Resizer(_) => bail!("not implemented yet"),
     }
