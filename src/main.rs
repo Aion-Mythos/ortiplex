@@ -1,8 +1,11 @@
+mod cheat;
 mod cli;
 mod cmd;
 mod config;
+mod get;
 mod hypr;
 mod paths;
+mod pkg;
 mod runner;
 
 use clap::Parser;
@@ -15,6 +18,8 @@ fn real_main() -> anyhow::Result<i32> {
         paths,
         config,
         runner: &runner::SystemRunner,
+        // SAFETY: geteuid has no preconditions and cannot fail.
+        euid: unsafe { libc::geteuid() },
     };
     cmd::run(&ctx, cli.command)
 }

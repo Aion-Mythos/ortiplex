@@ -1,0 +1,19 @@
+Packages
+  ortiplex install [-y] <pkg>...     install packages with yay
+  ortiplex remove [-y] <pkg>...      remove packages and their unused deps
+  ortiplex search <term>             search repos and the AUR
+  ortiplex update [-y]               update the whole system
+  ortiplex get [bundle]              list bundles, or install one
+  ortiplex cheat                     show this cheat sheet
+
+Desktop
+  ortiplex screenshot [-r] [-f]      capture the screen or a region
+  ortiplex record [-r] [-s] [-p]     start/stop a screen recording
+  ortiplex clipboard [-d]            open clipboard history
+  ortiplex emoji [-p] [-f]           emoji and glyph picker
+  ortiplex wallpaper [-r] [-f FILE]  set or randomise the wallpaper
+
+Shell
+  ortiplex shell [-d] [-r] [-k]      start, restart or kill the shell
+  ortiplex toggle <workspace>        toggle a special workspace
+  ortiplex resizer [-d] [pattern]    window resizer daemon

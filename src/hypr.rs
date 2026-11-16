@@ -48,7 +48,9 @@ pub fn dispatch_string(lua: bool, d: &str, args: &[&str]) -> String {
             _ => {}
         }
     }
-    format!("dispatch {d} {}", args.join(" ")).trim().to_string()
+    format!("dispatch {d} {}", args.join(" "))
+        .trim()
+        .to_string()
 }
 
 #[derive(Debug)]
@@ -188,8 +190,14 @@ mod tests {
 
     #[test]
     fn dispatch_string_classic() {
-        assert_eq!(dispatch_string(false, "workspace", &["3"]), "dispatch workspace 3");
-        assert_eq!(dispatch_string(false, "killactive", &[]), "dispatch killactive");
+        assert_eq!(
+            dispatch_string(false, "workspace", &["3"]),
+            "dispatch workspace 3"
+        );
+        assert_eq!(
+            dispatch_string(false, "killactive", &[]),
+            "dispatch killactive"
+        );
         assert_eq!(
             dispatch_string(false, "exec", &["foo", "bar"]),
             "dispatch exec foo bar"
@@ -231,7 +239,10 @@ mod tests {
 
     #[test]
     fn dispatch_string_lua_unmapped_falls_back() {
-        assert_eq!(dispatch_string(true, "workspace", &["2"]), "dispatch workspace 2");
+        assert_eq!(
+            dispatch_string(true, "workspace", &["2"]),
+            "dispatch workspace 2"
+        );
     }
 
     #[test]
@@ -243,7 +254,10 @@ mod tests {
         assert_eq!(e.to_string(), "not running inside Hyprland");
         let h = SocketHypr::from_vars(Some("sig".into()), Some("/run/user/1".into())).unwrap();
         assert_eq!(h.socket, PathBuf::from("/run/user/1/hypr/sig/.socket.sock"));
-        assert_eq!(h.socket2, PathBuf::from("/run/user/1/hypr/sig/.socket2.sock"));
+        assert_eq!(
+            h.socket2,
+            PathBuf::from("/run/user/1/hypr/sig/.socket2.sock")
+        );
     }
 
     fn serve(path: &std::path::Path, reply: &'static str) -> std::thread::JoinHandle<String> {
@@ -315,8 +329,14 @@ mod tests {
         assert!(h.dispatch("exec", &["x"]).unwrap());
         h.batch(&["a".into(), "b".into()]).unwrap();
         h.raw("reload").unwrap();
-        assert_eq!(f.dispatches.borrow()[0], ("exec".to_string(), vec!["x".to_string()]));
-        assert_eq!(f.batches.borrow()[0], vec!["a".to_string(), "b".to_string()]);
+        assert_eq!(
+            f.dispatches.borrow()[0],
+            ("exec".to_string(), vec!["x".to_string()])
+        );
+        assert_eq!(
+            f.batches.borrow()[0],
+            vec!["a".to_string(), "b".to_string()]
+        );
         assert_eq!(f.raws.borrow()[0], "reload");
     }
 }
