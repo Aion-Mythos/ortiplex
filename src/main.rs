@@ -1,6 +1,7 @@
 mod cli;
 mod cmd;
 mod config;
+mod hypr;
 mod paths;
 mod runner;
 
