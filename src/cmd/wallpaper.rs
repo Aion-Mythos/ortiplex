@@ -8,7 +8,6 @@ use rand::seq::IndexedRandom;
 use sha2::{Digest, Sha256};
 use std::fs;
 use std::io::Read;
-use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 
 const IMAGE_EXTENSIONS: &[&str] = &["jpg", "jpeg", "png", "webp", "tif", "tiff", "gif"];
@@ -147,28 +146,23 @@ fn get_thumb(still: &Path, paths: &Paths) -> Result<PathBuf> {
     Ok(thumb)
 }
 
-fn replace_symlink(link: &Path, target: &Path) -> Result<()> {
-    match fs::remove_file(link) {
-        Ok(()) => {}
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-        Err(e) => return Err(e).with_context(|| format!("removing {}", link.display())),
-    }
-    symlink(target, link).with_context(|| format!("linking {}", link.display()))
-}
-
 pub fn set(r: &dyn Runner, paths: &Paths, cfg: &Config, path: &Path) -> Result<()> {
     let wall = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
     if !is_valid(&wall) {
         bail!("\"{}\" is not a valid image or video", wall.display());
     }
-    // Build everything fallible before touching the state files.
+    // Build everything fallible before touching the state file.
     let thumb = get_thumb(&still_for(r, paths, &wall)?, paths)?;
 
-    let dir = paths.state_dir.join("wallpaper");
-    fs::create_dir_all(&dir)?;
-    fs::write(dir.join("path.txt"), wall.as_os_str().as_encoded_bytes())?;
-    replace_symlink(&dir.join("current"), &wall)?;
-    replace_symlink(&dir.join("thumbnail.jpg"), &thumb)?;
+    // The shell watches path.txt and resets an empty one to its fallback, so
+    // it must never see a half-written file: write aside, then rename.
+    let dir = &paths.shell_wallpaper_dir;
+    fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
+    let tmp = dir.join(".path.txt.ortiplex");
+    fs::write(&tmp, wall.as_os_str().as_encoded_bytes())
+        .with_context(|| format!("writing {}", tmp.display()))?;
+    fs::rename(&tmp, dir.join("path.txt"))
+        .with_context(|| format!("writing {}", dir.join("path.txt").display()))?;
 
     if let Some(hook) = &cfg.wallpaper_post_hook {
         r.run_quiet_env(
@@ -250,7 +244,7 @@ fn get_wallpapers(
 }
 
 fn current_wallpaper(paths: &Paths) -> Option<String> {
-    fs::read_to_string(paths.state_dir.join("wallpaper/path.txt")).ok()
+    fs::read_to_string(paths.shell_wallpaper_dir.join("path.txt")).ok()
 }
 
 pub fn run(
@@ -371,19 +365,21 @@ mod tests {
         png(&src, 300, 200);
         let r = FakeRunner::default();
         set(&r, &paths, &Config::default(), &src).unwrap();
-        let wp = paths.state_dir.join("wallpaper");
+        let wp = &paths.shell_wallpaper_dir;
+        assert!(
+            wp.ends_with("state/wernixshell/wallpaper"),
+            "{}",
+            wp.display()
+        );
         let abs = src.canonicalize().unwrap();
         assert_eq!(
             fs::read_to_string(wp.join("path.txt")).unwrap(),
             abs.display().to_string()
         );
-        assert_eq!(fs::read_link(wp.join("current")).unwrap(), abs);
-        let thumb = wp.join("thumbnail.jpg");
-        assert!(fs::symlink_metadata(&thumb).unwrap().is_symlink());
-        let (w, h) = image::image_dimensions(&thumb).unwrap();
-        assert!(w <= 128 && h <= 128 && w == 128, "{w}x{h}");
+        // Only path.txt: no temp file or symlinks left in the shell's dir.
+        assert_eq!(fs::read_dir(wp).unwrap().count(), 1);
         assert!(r.envs().is_empty(), "no hook configured");
-        // Setting again replaces the links without error.
+        // Setting again replaces the file without error.
         set(&r, &paths, &Config::default(), &src).unwrap();
     }
 
@@ -398,7 +394,7 @@ mod tests {
             err.to_string().contains("is not a valid image or video"),
             "{err}"
         );
-        assert!(!paths.state_dir.join("wallpaper").exists());
+        assert!(!paths.shell_wallpaper_dir.exists());
     }
 
     #[test]
@@ -436,8 +432,8 @@ mod tests {
     fn random_empty_dir_leaves_state() {
         let d = tempfile::tempdir().unwrap();
         let paths = test_paths(d.path());
-        let wp = paths.state_dir.join("wallpaper");
-        fs::create_dir_all(&wp).unwrap();
+        let wp = &paths.shell_wallpaper_dir;
+        fs::create_dir_all(wp).unwrap();
         fs::write(wp.join("path.txt"), "/old.png").unwrap();
         let empty = d.path().join("empty");
         fs::create_dir(&empty).unwrap();
@@ -451,7 +447,6 @@ mod tests {
         .unwrap_err();
         assert_eq!(err.to_string(), "no valid wallpapers found");
         assert_eq!(fs::read_to_string(wp.join("path.txt")).unwrap(), "/old.png");
-        assert!(!wp.join("current").exists());
     }
 
     #[test]
@@ -475,7 +470,7 @@ mod tests {
             &args(Some(dir.to_str().unwrap()), None, false),
         )
         .unwrap();
-        let got = fs::read_to_string(paths.state_dir.join("wallpaper/path.txt")).unwrap();
+        let got = fs::read_to_string(paths.shell_wallpaper_dir.join("path.txt")).unwrap();
         assert!(got.ends_with("sub/big.png"), "{got}");
     }
 
@@ -494,7 +489,7 @@ mod tests {
             &args(Some(dir.to_str().unwrap()), None, true),
         )
         .unwrap();
-        assert!(paths.state_dir.join("wallpaper/path.txt").exists());
+        assert!(paths.shell_wallpaper_dir.join("path.txt").exists());
     }
 
     #[test]
@@ -511,6 +506,6 @@ mod tests {
             &args(Some("/nonexistent"), Some(src.to_str().unwrap()), false),
         )
         .unwrap();
-        assert!(paths.state_dir.join("wallpaper/path.txt").exists());
+        assert!(paths.shell_wallpaper_dir.join("path.txt").exists());
     }
 }

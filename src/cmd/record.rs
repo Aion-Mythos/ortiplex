@@ -54,18 +54,33 @@ pub fn run(
     config: &Config,
     args: &RecordArgs,
 ) -> Result<()> {
+    let pid = our_recorder(r, paths);
     if args.pause {
-        r.status(&["pkill", "-USR2", "-f", RECORDER])?;
+        let pid = pid.ok_or_else(|| anyhow!("no recording in progress"))?;
+        r.status(&["kill", "-USR2", &pid])?;
         Ok(())
-    } else if running(r) {
-        stop(r, paths, args)
+    } else if let Some(pid) = pid {
+        stop(r, paths, args, &pid)
     } else {
         start(r, h, paths, config, args, Duration::from_secs(1))
     }
 }
 
-fn running(r: &dyn Runner) -> bool {
-    r.output(&["pidof", RECORDER], None).is_ok()
+fn pid_file(paths: &Paths) -> std::path::PathBuf {
+    paths.state_dir.join("record/pid.txt")
+}
+
+/// The pid of the recorder `ortiplex record` started, if it is still running.
+/// Checked against `pidof` so a stale or reused pid (or the shell's own
+/// recorder) is never touched.
+fn our_recorder(r: &dyn Runner, paths: &Paths) -> Option<String> {
+    let pid = std::fs::read_to_string(pid_file(paths)).ok()?;
+    let pid = pid.trim();
+    let out = r.output(&["pidof", RECORDER], None).ok()?;
+    String::from_utf8_lossy(&out)
+        .split_whitespace()
+        .any(|p| p == pid)
+        .then(|| pid.to_string())
 }
 
 struct Parsed {
@@ -173,6 +188,8 @@ fn start(
     let mut cmd = vec![RECORDER];
     cmd.extend(rec_args.iter().map(String::as_str));
     let pid = r.spawn_detached(&cmd)?;
+    std::fs::write(pid_file(paths), pid.to_string())
+        .with_context(|| format!("writing {}", pid_file(paths).display()))?;
 
     let notif = notify::notify(r, &["-p", "Recording started", "Recording..."])?;
     let notif_file = dir.join("notifid.txt");
@@ -199,10 +216,15 @@ fn start(
     Ok(())
 }
 
-fn stop(r: &dyn Runner, paths: &Paths, args: &RecordArgs) -> Result<()> {
-    r.status(&["pkill", "-f", RECORDER])?;
-    // Wait for the recorder to finish to avoid a corrupted video file.
-    while running(r) {
+fn stop(r: &dyn Runner, paths: &Paths, args: &RecordArgs, pid: &str) -> Result<()> {
+    r.status(&["kill", pid])?;
+    // Wait (up to 10 s) for the recorder to finish to avoid a corrupted video file.
+    let mut polls = 0;
+    while our_recorder(r, paths).is_some() {
+        polls += 1;
+        if polls > 100 {
+            bail!("recorder (pid {pid}) did not stop");
+        }
         std::thread::sleep(Duration::from_millis(100));
     }
 
@@ -347,23 +369,55 @@ mod tests {
         );
     }
 
-    #[test]
-    fn pause_sends_usr2() {
-        let f = FakeRunner::default();
-        let h = FakeHypr::default();
-        let dir = tempfile::tempdir().unwrap();
-        let p = Paths::from_env(&|_| None, dir.path());
-        let args = RecordArgs {
+    fn paths_with_pid(dir: &Path, pid: &str) -> Paths {
+        let p = Paths::from_env(&|_| None, dir);
+        std::fs::create_dir_all(p.state_dir.join("record")).unwrap();
+        std::fs::write(pid_file(&p), pid).unwrap();
+        p
+    }
+
+    fn pause_args() -> RecordArgs {
+        RecordArgs {
             region: None,
             sound: false,
             pause: true,
             clipboard: false,
-        };
-        run(&f, &h, &p, &Config::default(), &args).unwrap();
-        assert_eq!(
-            f.calls(),
-            vec![vec!["pkill", "-USR2", "-f", "gpu-screen-recorder"]]
-        );
+        }
+    }
+
+    #[test]
+    fn pause_signals_only_our_recorder() {
+        let f = FakeRunner::default();
+        f.push_output(b"111 4242\n".to_vec()); // pidof: the shell's recorder and ours
+        let dir = tempfile::tempdir().unwrap();
+        let p = paths_with_pid(dir.path(), "4242");
+        run(
+            &f,
+            &FakeHypr::default(),
+            &p,
+            &Config::default(),
+            &pause_args(),
+        )
+        .unwrap();
+        assert_eq!(f.calls()[1], ["kill", "-USR2", "4242"]);
+    }
+
+    #[test]
+    fn stale_pid_is_not_ours() {
+        let f = FakeRunner::default();
+        f.push_output(b"111\n".to_vec()); // only someone else's recorder runs
+        let dir = tempfile::tempdir().unwrap();
+        let p = paths_with_pid(dir.path(), "4242");
+        let e = run(
+            &f,
+            &FakeHypr::default(),
+            &p,
+            &Config::default(),
+            &pause_args(),
+        )
+        .unwrap_err();
+        assert_eq!(e.to_string(), "no recording in progress");
+        assert!(!f.calls().iter().any(|c| c[0] == "kill"));
     }
 
     fn start_with_try_wait(code: Option<i32>) -> Vec<Vec<String>> {
@@ -381,6 +435,7 @@ mod tests {
             clipboard: false,
         };
         start(&f, &h, &p, &Config::default(), &args, Duration::ZERO).unwrap();
+        assert_eq!(std::fs::read_to_string(pid_file(&p)).unwrap(), "4242");
         f.calls()
     }
 

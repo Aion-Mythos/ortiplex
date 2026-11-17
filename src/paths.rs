@@ -7,6 +7,8 @@ pub struct Paths {
     pub cache_dir: PathBuf,
     /// The shell's own cache (`$XDG_CACHE_HOME/wernixshell`).
     pub shell_cache_dir: PathBuf,
+    /// The shell's wallpaper state; it watches `path.txt` in here.
+    pub shell_wallpaper_dir: PathBuf,
     pub wallpapers_dir: PathBuf,
     pub screenshots_dir: PathBuf,
     pub recordings_dir: PathBuf,
@@ -24,6 +26,8 @@ impl Paths {
             state_dir: xdg("XDG_STATE_HOME", ".local/state").join("ortiplex"),
             cache_dir: xdg("XDG_CACHE_HOME", ".cache").join("ortiplex"),
             shell_cache_dir: xdg("XDG_CACHE_HOME", ".cache").join("wernixshell"),
+            shell_wallpaper_dir: xdg("XDG_STATE_HOME", ".local/state")
+                .join("wernixshell/wallpaper"),
             wallpapers_dir: dir("ORTIPLEX_WALLPAPERS_DIR", "Pictures/Wallpapers"),
             screenshots_dir: dir("ORTIPLEX_SCREENSHOTS_DIR", "Pictures/Screenshots"),
             recordings_dir: dir("ORTIPLEX_RECORDINGS_DIR", "Videos/Recordings"),
