@@ -1,9 +1,12 @@
 pub mod clipboard;
 pub mod emoji;
+pub mod record;
+pub mod screenshot;
 pub mod shell;
 
 use crate::cli::Commands;
 use crate::config::Config;
+use crate::hypr::SocketHypr;
 use crate::paths::Paths;
 use crate::pkg::{self, PkgOp};
 use crate::runner::Runner;
@@ -39,10 +42,16 @@ pub fn run(ctx: &Ctx, cmd: Commands) -> Result<i32> {
         Commands::Emoji { picker, fetch } => {
             emoji::run(ctx.runner, &ctx.paths, picker, fetch).map(|()| 0)
         }
-        Commands::Toggle { .. }
-        | Commands::Screenshot(_)
-        | Commands::Record(_)
-        | Commands::Wallpaper(_)
-        | Commands::Resizer(_) => bail!("not implemented yet"),
+        Commands::Screenshot(args) => {
+            let h = SocketHypr::from_env()?;
+            screenshot::run(ctx.runner, &h, &ctx.paths, &args).map(|()| 0)
+        }
+        Commands::Record(args) => {
+            let h = SocketHypr::from_env()?;
+            record::run(ctx.runner, &h, &ctx.paths, &ctx.config, &args).map(|()| 0)
+        }
+        Commands::Toggle { .. } | Commands::Wallpaper(_) | Commands::Resizer(_) => {
+            bail!("not implemented yet")
+        }
     }
 }

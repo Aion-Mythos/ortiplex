@@ -8,6 +8,7 @@ mod notify;
 mod paths;
 mod pkg;
 mod runner;
+mod timefmt;
 
 use clap::Parser;
 

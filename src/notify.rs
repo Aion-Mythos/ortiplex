@@ -2,7 +2,6 @@ use crate::runner::Runner;
 use anyhow::Result;
 
 /// Send a notification as app `ortiplex`; returns trimmed stdout (id or action).
-#[allow(dead_code)] // first used by later tasks
 pub fn notify(r: &dyn Runner, args: &[&str]) -> Result<String> {
     let mut cmd = vec!["notify-send", "-a", "ortiplex"];
     cmd.extend_from_slice(args);
@@ -12,7 +11,6 @@ pub fn notify(r: &dyn Runner, args: &[&str]) -> Result<String> {
 }
 
 /// Close a notification by id over D-Bus.
-#[allow(dead_code)] // first used by later tasks
 pub fn close(r: &dyn Runner, id: &str) -> Result<()> {
     r.output(
         &[

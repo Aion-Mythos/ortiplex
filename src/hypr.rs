@@ -1,6 +1,3 @@
-// Consumers (commands) are wired in later tasks.
-#![allow(dead_code)]
-
 use anyhow::{Context, Result, bail};
 use serde_json::Value;
 use std::cell::OnceCell;
@@ -8,6 +5,7 @@ use std::io::{BufReader, Read, Write};
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 
+#[allow(dead_code)] // used by later tasks
 pub trait Hypr {
     /// Send `j/<msg>` and parse the reply as JSON.
     fn json(&self, msg: &str) -> Result<Value>;
@@ -21,6 +19,7 @@ pub trait Hypr {
     fn is_lua(&self) -> bool;
 }
 
+#[allow(dead_code)] // used by later tasks
 /// Build the `dispatch ...` message, mapping a few dispatchers to lua when `lua` is set.
 pub fn dispatch_string(lua: bool, d: &str, args: &[&str]) -> String {
     if lua {
@@ -53,6 +52,7 @@ pub fn dispatch_string(lua: bool, d: &str, args: &[&str]) -> String {
         .to_string()
 }
 
+#[allow(dead_code)] // used by later tasks
 #[derive(Debug)]
 pub struct SocketHypr {
     socket: PathBuf,
@@ -98,6 +98,7 @@ impl SocketHypr {
         Ok(String::from_utf8_lossy(&buf).into_owned())
     }
 
+    #[allow(dead_code)] // used by later tasks
     /// Connect to socket2 (the event socket) for line-based events.
     pub fn event_stream(&self) -> Result<impl std::io::BufRead> {
         let s = UnixStream::connect(&self.socket2)
