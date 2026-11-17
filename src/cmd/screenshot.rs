@@ -4,8 +4,6 @@ use crate::paths::Paths;
 use crate::runner::Runner;
 use crate::timefmt;
 use anyhow::{Context, Result, anyhow};
-use std::path::Path;
-
 /// Handles the "Screenshot taken" notification actions in a detached shell so
 /// the command can exit right after the capture is stored.
 const ACTION_HANDLER: &str = r#"
@@ -58,6 +56,7 @@ fn region(r: &dyn Runner, paths: &Paths, geom: &str) -> Result<()> {
         "sh",
         &tmp,
     ])
+    .map(|_| ())
 }
 
 fn fullscreen(r: &dyn Runner, h: &dyn Hypr, paths: &Paths) -> Result<()> {
@@ -83,13 +82,10 @@ fn fullscreen(r: &dyn Runner, h: &dyn Hypr, paths: &Paths) -> Result<()> {
         "-c",
         ACTION_HANDLER,
         "sh",
-        path_str(&dest),
-        path_str(&new_dest),
+        &dest.to_string_lossy(),
+        &new_dest.to_string_lossy(),
     ])
-}
-
-fn path_str(p: &Path) -> &str {
-    p.to_str().unwrap_or_default()
+    .map(|_| ())
 }
 
 #[cfg(test)]
@@ -98,6 +94,7 @@ mod tests {
     use crate::hypr::FakeHypr;
     use crate::runner::FakeRunner;
     use serde_json::json;
+    use std::path::Path;
 
     fn paths(home: &Path) -> Paths {
         Paths::from_env(&|_| None, home)

@@ -60,7 +60,7 @@ pub fn run(
     } else if running(r) {
         stop(r, paths, args)
     } else {
-        start(r, h, paths, config, args)
+        start(r, h, paths, config, args, Duration::from_secs(1))
     }
 }
 
@@ -148,6 +148,7 @@ fn start(
     paths: &Paths,
     config: &Config,
     args: &RecordArgs,
+    settle: Duration,
 ) -> Result<()> {
     let monitors = h.json("monitors")?;
     let region = match args.region.as_deref() {
@@ -171,23 +172,25 @@ fn start(
     std::fs::create_dir_all(&dir).with_context(|| format!("creating {}", dir.display()))?;
     let mut cmd = vec![RECORDER];
     cmd.extend(rec_args.iter().map(String::as_str));
-    r.spawn_detached(&cmd)?;
+    let pid = r.spawn_detached(&cmd)?;
 
     let notif = notify::notify(r, &["-p", "Recording started", "Recording..."])?;
     let notif_file = dir.join("notifid.txt");
     std::fs::write(&notif_file, &notif)
         .with_context(|| format!("writing {}", notif_file.display()))?;
 
-    // Detect a recorder that dies right away.
-    std::thread::sleep(Duration::from_secs(1));
-    if !running(r) {
+    // Detect a recorder that dies right away (exit 0 counts as success).
+    std::thread::sleep(settle);
+    if let Some(code) = r.try_wait(pid)
+        && code != 0
+    {
         let _ = notify::close(r, &notif);
         notify::notify(
             r,
             &[
                 "Recording failed",
                 &format!(
-                    "An error occurred attempting to start recorder. Command `{}` exited early",
+                    "An error occurred attempting to start recorder. Command `{}` failed with exit code {code}",
                     cmd.join(" ")
                 ),
             ],
@@ -235,6 +238,7 @@ fn stop(r: &dyn Runner, paths: &Paths, args: &RecordArgs) -> Result<()> {
         &uri,
         &parent.to_string_lossy(),
     ])
+    .map(|_| ())
 }
 
 fn move_file(from: &Path, to: &Path) -> Result<()> {
@@ -249,12 +253,13 @@ fn move_file(from: &Path, to: &Path) -> Result<()> {
     std::fs::remove_file(from).with_context(|| format!("removing {}", from.display()))
 }
 
-/// `file://` URI for an absolute path, percent-encoding like Python's `as_uri`.
+/// `file://` URI for an absolute path, like Python's `as_uri`: everything
+/// except unreserved characters and '/' is percent-encoded.
 fn file_uri(p: &Path) -> String {
     use std::os::unix::ffi::OsStrExt;
     let mut s = String::from("file://");
     for &b in p.as_os_str().as_bytes() {
-        if b.is_ascii_alphanumeric() || b"/-._~!$&'()*+,;=:@".contains(&b) {
+        if b.is_ascii_alphanumeric() || b"/-._~".contains(&b) {
             s.push(b as char);
         } else {
             s.push_str(&format!("%{b:02X}"));
@@ -359,6 +364,63 @@ mod tests {
             f.calls(),
             vec![vec!["pkill", "-USR2", "-f", "gpu-screen-recorder"]]
         );
+    }
+
+    fn start_with_try_wait(code: Option<i32>) -> Vec<Vec<String>> {
+        let f = FakeRunner::default();
+        f.set_try_wait(code);
+        f.push_output(b"7\n".to_vec());
+        let h = FakeHypr::default();
+        h.set_json("monitors", two_monitors_focused());
+        let dir = tempfile::tempdir().unwrap();
+        let p = Paths::from_env(&|_| None, dir.path());
+        let args = RecordArgs {
+            region: None,
+            sound: false,
+            pause: false,
+            clipboard: false,
+        };
+        start(&f, &h, &p, &Config::default(), &args, Duration::ZERO).unwrap();
+        f.calls()
+    }
+
+    fn two_monitors_focused() -> Value {
+        json!([{"name":"DP-1","x":0,"y":0,"width":1,"height":1,"refreshRate":60.0,"focused":true}])
+    }
+
+    #[test]
+    fn start_reports_failure_with_exit_code() {
+        let calls = start_with_try_wait(Some(1));
+        let last = calls.last().unwrap();
+        assert_eq!(
+            last[..4],
+            ["notify-send", "-a", "ortiplex", "Recording failed"]
+        );
+        assert!(last[4].starts_with(
+            "An error occurred attempting to start recorder. Command `gpu-screen-recorder -w DP-1 -f 60 -o "
+        ));
+        assert!(
+            last[4].ends_with("` failed with exit code 1"),
+            "{}",
+            last[4]
+        );
+        assert!(
+            calls
+                .iter()
+                .any(|c| c[0] == "gdbus" && c.last().unwrap() == "7")
+        );
+    }
+
+    #[test]
+    fn start_ok_when_still_running() {
+        for code in [None, Some(0)] {
+            let calls = start_with_try_wait(code);
+            assert!(
+                !calls
+                    .iter()
+                    .any(|c| c.contains(&"Recording failed".to_string()))
+            );
+        }
     }
 
     #[test]
