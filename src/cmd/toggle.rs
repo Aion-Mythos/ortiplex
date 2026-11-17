@@ -74,7 +74,6 @@ pub fn deep_merge(user: &Value, defaults: &Value) -> Value {
             }
             Value::Object(out)
         }
-        (Value::Null, _) => defaults.clone(),
         _ => user.clone(),
     }
 }
@@ -166,12 +165,13 @@ impl Toggler<'_> {
         let matches: Vec<Value> = client["match"].as_array().cloned().unwrap_or_default();
         let mut spawned = false;
         if truthy(client.get("command")) {
+            // A non-string entry would give a truncated command: skip the spawn.
             let spawn: Vec<String> = client["command"]
                 .as_array()
-                .map(|a| {
+                .and_then(|a| {
                     a.iter()
-                        .filter_map(|x| x.as_str().map(str::to_string))
-                        .collect()
+                        .map(|x| x.as_str().map(str::to_string))
+                        .collect::<Option<Vec<_>>>()
                 })
                 .unwrap_or_default();
             spawned = self.spawn_client(&matches, &spawn)?;
@@ -201,7 +201,11 @@ pub fn run(h: &dyn Hypr, r: &dyn Runner, cfg: &Config, ws: &str) -> Result<()> {
     if ws == "specialws" {
         return specialws(h);
     }
-    let table = deep_merge(&cfg.toggles, &defaults());
+    let table = if cfg.toggles.is_null() {
+        defaults()
+    } else {
+        deep_merge(&cfg.toggles, &defaults())
+    };
     let mut t = Toggler {
         h,
         r,
@@ -275,8 +279,64 @@ mod tests {
     }
 
     #[test]
-    fn deep_merge_non_object_user_is_defaults() {
-        assert_eq!(deep_merge(&Value::Null, &defaults()), defaults());
+    fn deep_merge_null_user_value_wins() {
+        let m = deep_merge(
+            &json!({"music": {"spotify": {"command": null}}}),
+            &defaults(),
+        );
+        assert!(m["music"]["spotify"]["command"].is_null());
+        assert_eq!(m["music"]["spotify"]["enable"], true);
+    }
+
+    fn run_with(toggles: Value, ws: &str, clients: Value) -> Vec<(String, Vec<String>)> {
+        let h = FakeHypr::default();
+        h.set_json("clients", clients);
+        let cfg = Config {
+            toggles,
+            ..Config::default()
+        };
+        run(&h, &FakeRunner::default(), &cfg, ws).unwrap();
+        d(&h)
+    }
+
+    fn plain_toggle(ws: &str) -> Vec<(String, Vec<String>)> {
+        vec![("togglespecialworkspace".to_string(), vec![ws.to_string()])]
+    }
+
+    #[test]
+    fn null_toggles_config_uses_defaults() {
+        let out = run_with(Value::Null, "music", json!([]));
+        assert_eq!(out[0].0, "exec");
+    }
+
+    #[test]
+    fn null_command_disables_spawn() {
+        let out = run_with(
+            json!({"music": {"spotify": {"command": null}}}),
+            "music",
+            json!([]),
+        );
+        assert_eq!(out, plain_toggle("music"));
+    }
+
+    #[test]
+    fn enable_false_skips_client() {
+        let out = run_with(
+            json!({"music": {"spotify": {"enable": false}}}),
+            "music",
+            json!([]),
+        );
+        assert_eq!(out, plain_toggle("music"));
+    }
+
+    #[test]
+    fn non_string_command_entry_skips_spawn() {
+        let out = run_with(
+            json!({"music": {"spotify": {"command": ["spicetify", 1]}}}),
+            "music",
+            json!([]),
+        );
+        assert_eq!(out, plain_toggle("music"));
     }
 
     #[test]
