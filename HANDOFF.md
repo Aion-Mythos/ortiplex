@@ -14,7 +14,7 @@ Out of v1: rai (cancelled); boot, ai, security, wwnt, oi (later); all colour/sch
 ## Where things are
 
 - Repo: this bundle (`ortiplex.bundle`). Restore with `git clone ortiplex.bundle ortiplex && cd ortiplex && git checkout feat/ortiplex-v1`.
-- Branch `feat/ortiplex-v1`, head `7c50b40` + this handoff commit. `main` holds only the design and plan.
+- Branch `feat/ortiplex-v1`, head: the handoff commit, then the resizer and audit fix commits. `main` holds only the design and plan.
 - Design: `docs/superpowers/specs/2026-11-17-ortiplex-design.md`
 - Plan (11 tasks): `docs/superpowers/plans/2026-11-17-ortiplex-v1.md`
 - Python reference being ported: https://github.com/caelestia-dots/cli (`src/caelestia/`)
@@ -30,23 +30,24 @@ Out of v1: rai (cancelled); boot, ai, security, wwnt, oi (later); all colour/sch
 | 5 | `screenshot`, `record` | done |
 | 6 | `toggle` | done |
 | 7 | `wallpaper` (no colours) | done |
-| 8 | `resizer` | built; **review found 2 fixes still open** (below) |
+| 8 | `resizer` | done (review fixes applied) |
 
-`cargo test`: 108 unit + 2 integration passing. `cargo clippy --all-targets -- -D warnings`: clean.
+`cargo test`: 110 unit + 2 integration passing. `cargo clippy --all-targets -- -D warnings`: clean.
 Nothing has been run on a real Hyprland session yet. All testing used fakes.
 
 ## Open work, in order
 
-### A. Task 8 review fixes (not applied yet)
-In `src/cmd/resizer.rs`:
-1. `active_window` swallows a Hyprland error (`.ok()?`). Print `failed to apply rule: <e>` / `failed to apply PiP to active window: <e>` like the Python.
-2. `find_matching_windows` uses `clients(h).unwrap_or_default()`, so an IPC error shows as "no windows found". Print `failed to find matching windows: <e>`.
-3. Small: compile regexes once when building rules; guard `win_h == 0` / `scale == 0` in pip; pin `regex` to a full version.
-Add a test for 1 and 2 (FakeHypr with no canned reply).
+### A. Task 8 review fixes: done
+Applied: Hyprland errors are printed instead of swallowed (with a test), PiP guards zero height/scale, `regex` pinned. Not done: compiling regexes once (needs `Rule` reshaped; tiny gain).
+
+Also fixed from a whole-repo audit:
+- `ortiplex record` stores its recorder's pid in `$XDG_STATE_HOME/ortiplex/record/pid.txt` and only pauses/stops that pid (checked against `pidof`), so it never kills the shell's recorder. Stop gives up after 10 s.
+- `ortiplex wallpaper` writes the shell's `$XDG_STATE_HOME/wernixshell/wallpaper/path.txt` atomically (the shell resets an empty file to its fallback). The `current`/`thumbnail.jpg` symlinks are gone.
+- The resizer daemon decodes event lines lossily, so a non-UTF-8 title no longer ends it.
 
 ### B. Align ortiplex with the real Wernix Shell (replaces plan Task 10)
 The plan assumed the shell (`~/code/vaxison`) still called the `caelestia` CLI. It does not: the fork is already fully rebranded and calls no CLI at all. So there is nothing to rename in the shell. Instead ortiplex must match what the shell does:
-- The shell sets wallpapers itself by writing `$XDG_STATE_HOME/wernixshell/wallpaper/path.txt` and watching it (its colours follow from that). ortiplex currently writes to `$XDG_STATE_HOME/ortiplex/wallpaper/`. **Change ortiplex's wallpaper state dir to the `wernixshell` one**, or have `ortiplex wallpaper -f` call the shell: `qs -c wernixshell ipc call wallpaper set <path>` (IPC target `wallpaper` has `get/set/list`).
+- Wallpaper state: done (see A).
 - Env vars: the shell reads `WERNIXSHELL_WALLPAPERS_DIR` and `WERNIXSHELL_RECORDINGS_DIR`; ortiplex reads `ORTIPLEX_*`. Fall back to the `WERNIXSHELL_*` ones.
 - The shell records with `gpu-screen-recorder` + `gsr-cli` over `$XDG_RUNTIME_DIR/wernixshell-gsr.sock`. `ortiplex record` starts its own recorder, so the two don't know about each other. Decide: keep both, or make `ortiplex record` drive the shell's recorder.
 - Shell IPC targets available: audio, brightness, drawers, gameMode, hypr, idleInhibitor, lock, mpris, nexus, notifs, picker (`open/openFreeze/openClip/openFreezeClip`), theme, toaster, wallpaper. GlobalShortcut appid is `wernixshell`.
