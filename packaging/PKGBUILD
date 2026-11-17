@@ -1,0 +1,48 @@
+# Maintainer: Wernix OS
+pkgname=ortiplex
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='Wernix OS system manager: package basics over yay and the Wernix Shell backend'
+arch=('x86_64')
+license=('unknown') # TODO: pick a licence and set it in Cargo.toml too
+depends=(
+  gcc-libs glibc
+  yay pacman             # install/remove/search/update/get
+  quickshell             # shell, screenshot -r (picker)
+  grim slurp swappy      # screenshot
+  gpu-screen-recorder    # record
+  procps-ng              # pidof (record)
+  wl-clipboard cliphist fuzzel  # clipboard, emoji -p
+  libnotify glib2        # notify-send, gdbus
+  ffmpeg                 # wallpaper: video size and first frame
+)
+optdepends=(
+  'xdg-utils: open recordings from the notification'
+  'foot: default terminal for the sysmon toggle'
+)
+makedepends=(cargo)
+# makepkg's C -flto makes ring (via ureq) emit bitcode rust-lld can't link.
+options=('!lto')
+conflicts=(caelestia-cli)
+replaces=(caelestia-cli)
+
+# shortcut: builds the checkout this file sits in; switch to a git/tarball
+# source=() with checksums once the repo is published.
+_src="$startdir/.."
+
+build() {
+  cd "$_src"
+  export CARGO_TARGET_DIR="$srcdir/target"
+  cargo build --release --locked
+}
+
+check() {
+  cd "$_src"
+  export CARGO_TARGET_DIR="$srcdir/target"
+  cargo test --release --locked
+}
+
+package() {
+  install -Dm755 "$srcdir/target/release/ortiplex" "$pkgdir/usr/bin/ortiplex"
+  install -Dm644 "$_src/data/emojis.txt" "$pkgdir/usr/share/ortiplex/emojis.txt"
+}
