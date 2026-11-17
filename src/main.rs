@@ -27,6 +27,9 @@ fn real_main() -> anyhow::Result<i32> {
 }
 
 fn main() {
+    // Rust ignores SIGPIPE, so `ortiplex emoji | head` would panic; die quietly like other CLIs.
+    // SAFETY: called before any other threads exist; SIG_DFL is always valid.
+    unsafe { libc::signal(libc::SIGPIPE, libc::SIG_DFL) };
     match real_main() {
         Ok(code) => std::process::exit(code),
         Err(e) => {
