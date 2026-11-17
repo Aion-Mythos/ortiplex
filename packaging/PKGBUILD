@@ -23,8 +23,8 @@ optdepends=(
 makedepends=(cargo)
 # makepkg's C -flto makes ring (via ureq) emit bitcode rust-lld can't link.
 options=('!lto')
-conflicts=(caelestia-cli)
-replaces=(caelestia-cli)
+# No conflicts/replaces with caelestia-cli: no shared files, and caelestia-shell
+# plus the current keybinds still need it until they move to ortiplex.
 
 # shortcut: builds the checkout this file sits in; switch to a git/tarball
 # source=() with checksums once the repo is published.

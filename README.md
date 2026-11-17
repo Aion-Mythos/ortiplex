@@ -12,7 +12,8 @@ cd packaging
 makepkg -si
 ```
 
-This replaces `caelestia-cli`. Don't run ortiplex as root; it calls sudo
+It installs next to `caelestia-cli` (no shared files); remove that once
+nothing calls `caelestia` any more. Don't run ortiplex as root; it calls sudo
 itself through yay.
 
 ## Config
