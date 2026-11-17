@@ -23,6 +23,9 @@ pub trait Runner {
     /// Run capturing stdout, calling `on_line` for each line (without its
     /// newline) as it arrives; returns the exit code.
     fn spawn_lines(&self, cmd: &[&str], on_line: &mut dyn FnMut(&str)) -> Result<i32>;
+    /// Run with extra environment variables, stdout/stderr discarded; returns
+    /// the exit code (callers that ignore failures, like hooks, may drop it).
+    fn run_quiet_env(&self, cmd: &[&str], env: &[(&str, &str)]) -> Result<i32>;
 }
 
 pub struct SystemRunner;
@@ -144,6 +147,17 @@ impl Runner for SystemRunner {
         Ok(st.code().unwrap_or_else(|| 128 + st.signal().unwrap_or(0)))
     }
 
+    fn run_quiet_env(&self, cmd: &[&str], env: &[(&str, &str)]) -> Result<i32> {
+        let st = build(cmd)?
+            .envs(env.iter().copied())
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .map_err(|e| spawn_err(cmd[0], e))?;
+        Ok(st.code().unwrap_or_else(|| 128 + st.signal().unwrap_or(0)))
+    }
+
     fn which(&self, prog: &str) -> bool {
         use std::os::unix::fs::PermissionsExt;
         if prog.contains('/') {
@@ -170,6 +184,7 @@ pub struct FakeRunner {
     line_batches: std::cell::RefCell<std::collections::VecDeque<Vec<String>>>,
     stdins: std::cell::RefCell<Vec<Option<Vec<u8>>>>,
     try_wait_result: std::cell::Cell<Option<i32>>,
+    envs: std::cell::RefCell<Vec<Vec<(String, String)>>>,
 }
 
 #[cfg(test)]
@@ -198,6 +213,10 @@ impl FakeRunner {
     /// Stdin given to each `output` call, in order.
     pub fn stdins(&self) -> Vec<Option<Vec<u8>>> {
         self.stdins.borrow().clone()
+    }
+    /// Env passed to each `run_quiet_env` call, in order.
+    pub fn envs(&self) -> Vec<Vec<(String, String)>> {
+        self.envs.borrow().clone()
     }
     pub fn calls(&self) -> Vec<Vec<String>> {
         self.calls.borrow().clone()
@@ -242,6 +261,15 @@ impl Runner for FakeRunner {
         {
             on_line(&l);
         }
+        Ok(self.statuses.borrow_mut().pop_front().unwrap_or(0))
+    }
+    fn run_quiet_env(&self, cmd: &[&str], env: &[(&str, &str)]) -> Result<i32> {
+        self.record(cmd);
+        self.envs.borrow_mut().push(
+            env.iter()
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .collect(),
+        );
         Ok(self.statuses.borrow_mut().pop_front().unwrap_or(0))
     }
     fn which(&self, prog: &str) -> bool {
@@ -345,6 +373,14 @@ mod tests {
             .unwrap();
         assert!(t.elapsed() < std::time::Duration::from_secs(5));
         assert!(SystemRunner.run_stdin(&["false"], b"").is_err());
+    }
+
+    #[test]
+    fn run_quiet_env_passes_env_and_returns_code() {
+        let code = SystemRunner
+            .run_quiet_env(&["sh", "-c", "exit $N"], &[("N", "5")])
+            .unwrap();
+        assert_eq!(code, 5);
     }
 
     #[test]

@@ -4,6 +4,7 @@ pub mod record;
 pub mod screenshot;
 pub mod shell;
 pub mod toggle;
+pub mod wallpaper;
 
 use crate::cli::Commands;
 use crate::config::Config;
@@ -55,7 +56,17 @@ pub fn run(ctx: &Ctx, cmd: Commands) -> Result<i32> {
             let h = SocketHypr::from_env()?;
             toggle::run(&h, ctx.runner, &ctx.config, &workspace).map(|()| 0)
         }
-        Commands::Wallpaper(_) | Commands::Resizer(_) => {
+        Commands::Wallpaper(args) => {
+            // Hyprland is only needed to size-filter a random pick.
+            let h = if args.file.is_none() && args.random.is_some() && !args.no_filter {
+                Some(SocketHypr::from_env()?)
+            } else {
+                None
+            };
+            let h = h.as_ref().map(|h| h as &dyn crate::hypr::Hypr);
+            wallpaper::run(ctx.runner, h, &ctx.paths, &ctx.config, &args).map(|()| 0)
+        }
+        Commands::Resizer(_) => {
             bail!("not implemented yet")
         }
     }
