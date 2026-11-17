@@ -1,6 +1,7 @@
 pub mod clipboard;
 pub mod emoji;
 pub mod record;
+pub mod resizer;
 pub mod screenshot;
 pub mod shell;
 pub mod toggle;
@@ -13,10 +14,9 @@ use crate::paths::Paths;
 use crate::pkg::{self, PkgOp};
 use crate::runner::Runner;
 use crate::{cheat, get};
-use anyhow::{Result, bail};
+use anyhow::Result;
 
 /// Everything a command needs; built once in `main`.
-#[allow(dead_code)] // fields are consumed by later tasks
 pub struct Ctx<'a> {
     pub paths: Paths,
     pub config: Config,
@@ -66,8 +66,9 @@ pub fn run(ctx: &Ctx, cmd: Commands) -> Result<i32> {
             let h = h.as_ref().map(|h| h as &dyn crate::hypr::Hypr);
             wallpaper::run(ctx.runner, h, &ctx.paths, &ctx.config, &args).map(|()| 0)
         }
-        Commands::Resizer(_) => {
-            bail!("not implemented yet")
+        Commands::Resizer(args) => {
+            let h = SocketHypr::from_env()?;
+            resizer::run(&h, &ctx.config, &args).map(|()| 0)
         }
     }
 }

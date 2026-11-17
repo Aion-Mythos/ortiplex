@@ -3,7 +3,6 @@ use std::io::{ErrorKind, Write};
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::process::{Command, Stdio};
 
-#[allow(dead_code)] // spawn_detached/which are first used by later tasks
 pub trait Runner {
     /// Run with inherited stdio, returning the exit code.
     fn status(&self, cmd: &[&str]) -> Result<i32>;
@@ -188,7 +187,6 @@ pub struct FakeRunner {
 }
 
 #[cfg(test)]
-#[allow(dead_code)] // helpers are used by later tasks' tests
 impl FakeRunner {
     /// What `try_wait` reports (default None = still running).
     pub fn set_try_wait(&self, code: Option<i32>) {

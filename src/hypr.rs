@@ -5,12 +5,9 @@ use std::io::{BufReader, Read, Write};
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 
-#[allow(dead_code)] // used by later tasks
 pub trait Hypr {
     /// Send `j/<msg>` and parse the reply as JSON.
     fn json(&self, msg: &str) -> Result<Value>;
-    /// Send `msg` as-is and return the raw reply.
-    fn raw(&self, msg: &str) -> Result<String>;
     /// Run a dispatcher; true when Hyprland replies `ok`.
     fn dispatch(&self, d: &str, args: &[&str]) -> Result<bool>;
     /// Send `[[BATCH]]` + msgs joined with `;`.
@@ -19,7 +16,6 @@ pub trait Hypr {
     fn is_lua(&self) -> bool;
 }
 
-#[allow(dead_code)] // used by later tasks
 /// Build the `dispatch ...` message, mapping a few dispatchers to lua when `lua` is set.
 pub fn dispatch_string(lua: bool, d: &str, args: &[&str]) -> String {
     if lua {
@@ -52,7 +48,6 @@ pub fn dispatch_string(lua: bool, d: &str, args: &[&str]) -> String {
         .to_string()
 }
 
-#[allow(dead_code)] // used by later tasks
 #[derive(Debug)]
 pub struct SocketHypr {
     socket: PathBuf,
@@ -98,7 +93,6 @@ impl SocketHypr {
         Ok(String::from_utf8_lossy(&buf).into_owned())
     }
 
-    #[allow(dead_code)] // used by later tasks
     /// Connect to socket2 (the event socket) for line-based events.
     pub fn event_stream(&self) -> Result<impl std::io::BufRead> {
         let s = UnixStream::connect(&self.socket2)
@@ -111,10 +105,6 @@ impl Hypr for SocketHypr {
     fn json(&self, msg: &str) -> Result<Value> {
         let reply = self.send(&format!("j/{msg}"))?;
         serde_json::from_str(&reply).with_context(|| format!("invalid json reply to {msg}"))
-    }
-
-    fn raw(&self, msg: &str) -> Result<String> {
-        self.send(msg)
     }
 
     fn dispatch(&self, d: &str, args: &[&str]) -> Result<bool> {
@@ -142,7 +132,6 @@ pub struct FakeHypr {
     pub lua: std::cell::Cell<bool>,
     pub dispatches: std::cell::RefCell<Vec<(String, Vec<String>)>>,
     pub batches: std::cell::RefCell<Vec<Vec<String>>>,
-    pub raws: std::cell::RefCell<Vec<String>>,
 }
 
 #[cfg(test)]
@@ -163,10 +152,6 @@ impl Hypr for FakeHypr {
             .get(msg)
             .cloned()
             .ok_or_else(|| anyhow::anyhow!("no canned reply for {msg}"))
-    }
-    fn raw(&self, msg: &str) -> Result<String> {
-        self.raws.borrow_mut().push(msg.to_string());
-        Ok("ok".into())
     }
     fn dispatch(&self, d: &str, args: &[&str]) -> Result<bool> {
         self.dispatches
@@ -329,7 +314,6 @@ mod tests {
         assert!(h.is_lua());
         assert!(h.dispatch("exec", &["x"]).unwrap());
         h.batch(&["a".into(), "b".into()]).unwrap();
-        h.raw("reload").unwrap();
         assert_eq!(
             f.dispatches.borrow()[0],
             ("exec".to_string(), vec!["x".to_string()])
@@ -338,6 +322,5 @@ mod tests {
             f.batches.borrow()[0],
             vec!["a".to_string(), "b".to_string()]
         );
-        assert_eq!(f.raws.borrow()[0], "reload");
     }
 }

@@ -63,38 +63,15 @@ struct RawResizer {
     rules: Option<Vec<RuleConfig>>,
 }
 
-fn default_rules() -> Vec<RuleConfig> {
-    let rule = |name: &str, mt: &str, w: &str, h: &str, a: &[&str]| RuleConfig {
-        name: name.into(),
-        match_type: mt.into(),
-        width: w.into(),
-        height: h.into(),
-        actions: a.iter().map(|s| s.to_string()).collect(),
-    };
-    vec![
-        rule(
-            "(Bitwarden",
-            "titleContains",
-            "20%",
-            "54%",
-            &["float", "center"],
-        ),
-        rule(
-            "^[Pp]icture(-| )in(-| )[Pp]icture$",
-            "titleRegex",
-            "",
-            "",
-            &["pip"],
-        ),
-    ]
-}
-
 impl Default for Config {
     fn default() -> Self {
         Config {
             toggles: serde_json::Value::Object(Default::default()),
             record_extra_args: Vec::new(),
-            resizer_rules: default_rules(),
+            resizer_rules: crate::cmd::resizer::default_rules()
+                .iter()
+                .map(RuleConfig::from)
+                .collect(),
             wallpaper_post_hook: None,
         }
     }
