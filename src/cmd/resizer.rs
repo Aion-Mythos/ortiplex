@@ -252,12 +252,18 @@ fn apply_pip(h: &dyn Hypr, window_id: &str) {
     let (Some(ww), Some(wh)) = (window["size"][0].as_f64(), window["size"][1].as_f64()) else {
         return;
     };
+    if wh <= 0.0 {
+        return;
+    }
     let g = |k: &str| mon[k].as_f64();
     let (Some(x), Some(y), Some(w), Some(hh), Some(scale)) =
         (g("x"), g("y"), g("width"), g("height"), g("scale"))
     else {
         return;
     };
+    if scale <= 0.0 {
+        return;
+    }
     let monitor = Monitor {
         x,
         y,
@@ -399,8 +405,9 @@ fn run_daemon(h: &SocketHypr, rules: &[Rule]) -> Result<()> {
     let stream = h.event_stream()?;
     info("Connected to Hyprland socket, listening for events...");
     let mut limiter = RateLimiter::default();
-    for line in stream.lines() {
-        let line = line?;
+    // Lossy: a window title that isn't UTF-8 must not end the daemon.
+    for line in stream.split(b'\n') {
+        let line = String::from_utf8_lossy(&line?).into_owned();
         if !line.is_empty() {
             handle_event(h, rules, &mut limiter, &line);
         }
@@ -409,8 +416,14 @@ fn run_daemon(h: &SocketHypr, rules: &[Rule]) -> Result<()> {
 }
 
 /// The active window's (address without 0x, title, floating).
-fn active_window(h: &dyn Hypr) -> Option<(String, String, bool)> {
-    let w = h.json("activewindow").ok()?;
+fn active_window(h: &dyn Hypr, failed: &str) -> Option<(String, String, bool)> {
+    let w = match h.json("activewindow") {
+        Ok(w) => w,
+        Err(e) => {
+            error(&format!("{failed}: {e}"));
+            return None;
+        }
+    };
     if w["address"].as_str().is_none_or(str::is_empty) {
         error("no active window found");
         return None;
@@ -427,7 +440,8 @@ fn active_window(h: &dyn Hypr) -> Option<(String, String, bool)> {
 }
 
 fn run_pip_mode(h: &dyn Hypr) {
-    let Some((id, title, floating)) = active_window(h) else {
+    let Some((id, title, floating)) = active_window(h, "failed to apply PiP to active window")
+    else {
         return;
     };
     if !floating {
@@ -441,9 +455,18 @@ fn run_pip_mode(h: &dyn Hypr) {
     info("PiP applied successfully");
 }
 
-fn find_matching_windows(h: &dyn Hypr, rule: &Rule) -> Vec<Value> {
+/// None when the clients query failed (already reported).
+fn find_matching_windows(h: &dyn Hypr, rule: &Rule) -> Option<Vec<Value>> {
+    let all = match h.json("clients") {
+        Ok(Value::Array(a)) => a,
+        Ok(_) => Vec::new(),
+        Err(e) => {
+            error(&format!("failed to find matching windows: {e}"));
+            return None;
+        }
+    };
     let mut out = Vec::new();
-    for w in clients(h).unwrap_or_default() {
+    for w in all {
         let title = w["title"].as_str().unwrap_or("");
         let initial = w["initialTitle"].as_str().unwrap_or("");
         match rule_matches(rule, title, initial) {
@@ -451,16 +474,16 @@ fn find_matching_windows(h: &dyn Hypr, rule: &Rule) -> Vec<Value> {
             Ok(false) => {}
             Err(_) => {
                 warn(&format!("invalid regex pattern '{}'", rule.name));
-                return Vec::new();
+                return Some(Vec::new());
             }
         }
     }
-    out
+    Some(out)
 }
 
 fn run_active_mode(h: &dyn Hypr, rule: &Rule) {
     if rule.name.eq_ignore_ascii_case("active") {
-        let Some((id, title, _)) = active_window(h) else {
+        let Some((id, title, _)) = active_window(h, "failed to apply rule") else {
             return;
         };
         info(&format!("Applying rule to active window 0x{id}: '{title}'"));
@@ -471,7 +494,9 @@ fn run_active_mode(h: &dyn Hypr, rule: &Rule) {
         }
         return;
     }
-    let windows = find_matching_windows(h, rule);
+    let Some(windows) = find_matching_windows(h, rule) else {
+        return;
+    };
     if windows.is_empty() {
         warn(&format!(
             "no windows found matching pattern '{}' with match type '{}'",
@@ -742,6 +767,14 @@ mod tests {
                 "dispatch centerwindow".to_string()
             ]]
         );
+    }
+
+    #[test]
+    fn ipc_errors_are_not_swallowed() {
+        let f = FakeHypr::default(); // no canned replies: every query errors
+        assert!(active_window(&f, "x").is_none());
+        let r = Rule::new("foo", MatchType::TitleExact, "1", "2", &[]);
+        assert!(find_matching_windows(&f, &r).is_none());
     }
 
     #[test]

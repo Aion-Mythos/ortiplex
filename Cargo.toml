@@ -9,7 +9,7 @@ clap = { version = "4.6.7", features = ["derive", "env"] }
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp", "tiff", "gif"] }
 libc = "0.2.191"
 rand = "0.10.4"
-regex = "1"
+regex = "1.13.1"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = { version = "1.0.154", features = ["preserve_order"] }
 sha2 = "0.11.1"
