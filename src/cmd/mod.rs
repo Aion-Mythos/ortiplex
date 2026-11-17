@@ -3,6 +3,7 @@ pub mod emoji;
 pub mod record;
 pub mod screenshot;
 pub mod shell;
+pub mod toggle;
 
 use crate::cli::Commands;
 use crate::config::Config;
@@ -50,7 +51,11 @@ pub fn run(ctx: &Ctx, cmd: Commands) -> Result<i32> {
             let h = SocketHypr::from_env()?;
             record::run(ctx.runner, &h, &ctx.paths, &ctx.config, &args).map(|()| 0)
         }
-        Commands::Toggle { .. } | Commands::Wallpaper(_) | Commands::Resizer(_) => {
+        Commands::Toggle { workspace } => {
+            let h = SocketHypr::from_env()?;
+            toggle::run(&h, ctx.runner, &ctx.config, &workspace).map(|()| 0)
+        }
+        Commands::Wallpaper(_) | Commands::Resizer(_) => {
             bail!("not implemented yet")
         }
     }
