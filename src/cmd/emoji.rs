@@ -59,7 +59,7 @@ pub fn run(r: &dyn Runner, paths: &Paths, picker: bool, fetch: bool) -> Result<(
         )?;
         let chosen = String::from_utf8_lossy(&chosen);
         if let Some(first) = chosen.split_whitespace().next() {
-            r.output(&["wl-copy"], Some(first.as_bytes()))?;
+            r.run_stdin(&["wl-copy"], first.as_bytes())?;
         }
     } else if fetch {
         fetch_emojis(paths)?;

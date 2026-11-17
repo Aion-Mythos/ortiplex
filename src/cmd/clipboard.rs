@@ -14,7 +14,7 @@ pub fn run(r: &dyn Runner, delete: bool) -> Result<()> {
         r.output(&["cliphist", "delete"], Some(&chosen))?;
     } else {
         let decoded = r.output(&["cliphist", "decode"], Some(&chosen))?;
-        r.output(&["wl-copy"], Some(&decoded))?;
+        r.run_stdin(&["wl-copy"], &decoded)?;
     }
     Ok(())
 }

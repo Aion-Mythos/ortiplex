@@ -95,7 +95,9 @@ fn instance_pids(r: &dyn Runner) -> Result<Vec<i32>> {
     Ok(v.as_array()
         .into_iter()
         .flatten()
-        .filter_map(|i| i["pid"].as_i64().map(|p| p as i32))
+        .filter_map(|i| i["pid"].as_i64())
+        .filter(|p| *p > 0) // never let kill(0)/kill(-1) hit a process group or everything
+        .filter_map(|p| i32::try_from(p).ok())
         .collect())
 }
 
@@ -152,7 +154,7 @@ mod tests {
         }
     }
 
-    const CACHE: &str = "/c/ortiplex";
+    const CACHE: &str = "/c/wernixshell";
 
     #[test]
     fn shell_start_args() {
@@ -217,7 +219,7 @@ mod tests {
 
     #[test]
     fn keep_log_line_filters_imagecache() {
-        let bad = "WARN: Cannot open: file:///c/ortiplex/imagecache/x.png";
+        let bad = "WARN: Cannot open: file:///c/wernixshell/imagecache/x.png";
         assert!(!keep_log_line(bad, Path::new(CACHE)));
         assert!(keep_log_line("INFO: hello", Path::new(CACHE)));
         assert!(keep_log_line(
@@ -231,7 +233,7 @@ mod tests {
         let f = FakeRunner::default();
         f.push_lines(&[
             "keep",
-            "Cannot open: file:///c/ortiplex/imagecache/a",
+            "Cannot open: file:///c/wernixshell/imagecache/a",
             "keep2",
         ]);
         let mut out = Vec::new();
@@ -256,6 +258,27 @@ mod tests {
         assert_eq!(
             f.calls(),
             vec![vec!["qs", "-c", "wernixshell", "list", "-j"]]
+        );
+    }
+
+    #[test]
+    fn non_positive_pids_are_never_killed() {
+        let f = FakeRunner::default();
+        let stuck = br#"[{"pid":0},{"pid":-1},{"pid":7}]"#.to_vec();
+        f.push_output(stuck.clone());
+        f.push_output(vec![]); // kill --pid 7
+        for _ in 0..GRACEFUL_POLLS {
+            f.push_output(stuck.clone());
+        }
+        f.push_output(stuck); // pids for SIGKILL
+        f.push_output(b"No running instances".to_vec());
+        let killed = std::cell::RefCell::new(vec![]);
+        stop_instances(&f, &|| {}, &|pid| killed.borrow_mut().push(pid)).unwrap();
+        assert_eq!(*killed.borrow(), vec![7]);
+        assert!(
+            f.calls()
+                .iter()
+                .all(|c| !c.contains(&"0".to_string()) && !c.contains(&"-1".to_string()))
         );
     }
 

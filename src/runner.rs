@@ -13,6 +13,9 @@ pub trait Runner {
     fn spawn_detached(&self, cmd: &[&str]) -> Result<()>;
     /// Whether `prog` is an executable on PATH.
     fn which(&self, prog: &str) -> bool;
+    /// Run feeding `stdin` with stdout/stderr discarded; waits only for the
+    /// direct child (so daemonising tools like wl-copy cannot hang us).
+    fn run_stdin(&self, cmd: &[&str], stdin: &[u8]) -> Result<()>;
     /// Run capturing stdout, calling `on_line` for each line (without its
     /// newline) as it arrives; returns the exit code.
     fn spawn_lines(&self, cmd: &[&str], on_line: &mut dyn FnMut(&str)) -> Result<i32>;
@@ -84,6 +87,25 @@ impl Runner for SystemRunner {
             });
         }
         c.spawn().map_err(|e| spawn_err(cmd[0], e))?;
+        Ok(())
+    }
+
+    fn run_stdin(&self, cmd: &[&str], stdin: &[u8]) -> Result<()> {
+        let mut child = build(cmd)?
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|e| spawn_err(cmd[0], e))?;
+        {
+            let mut pipe = child.stdin.take().expect("piped stdin");
+            // A child that exits without reading closes the pipe; ignore that.
+            let _ = pipe.write_all(stdin);
+        }
+        let st = child.wait().context("waiting for command")?;
+        if !st.success() {
+            bail!("{} failed ({st})", cmd[0]);
+        }
         Ok(())
     }
 
@@ -179,6 +201,11 @@ impl Runner for FakeRunner {
         self.record(cmd);
         Ok(())
     }
+    fn run_stdin(&self, cmd: &[&str], stdin: &[u8]) -> Result<()> {
+        self.record(cmd);
+        self.stdins.borrow_mut().push(Some(stdin.to_vec()));
+        Ok(())
+    }
     fn spawn_lines(&self, cmd: &[&str], on_line: &mut dyn FnMut(&str)) -> Result<i32> {
         self.record(cmd);
         for l in self
@@ -266,6 +293,16 @@ mod tests {
             .unwrap();
         assert_eq!(got, vec!["a", "b"]);
         assert_eq!(code, 4);
+    }
+
+    #[test]
+    fn run_stdin_does_not_wait_for_background_holder_of_stdout() {
+        let t = std::time::Instant::now();
+        SystemRunner
+            .run_stdin(&["sh", "-c", "cat >/dev/null; (sleep 30 &)"], b"x")
+            .unwrap();
+        assert!(t.elapsed() < std::time::Duration::from_secs(5));
+        assert!(SystemRunner.run_stdin(&["false"], b"").is_err());
     }
 
     #[test]

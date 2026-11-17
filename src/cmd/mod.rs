@@ -32,7 +32,9 @@ pub fn run(ctx: &Ctx, cmd: Commands) -> Result<i32> {
             print!("{}", cheat::text());
             Ok(0)
         }
-        Commands::Shell(args) => shell::run(ctx.runner, &ctx.paths.cache_dir, &args).map(|()| 0),
+        Commands::Shell(args) => {
+            shell::run(ctx.runner, &ctx.paths.shell_cache_dir, &args).map(|()| 0)
+        }
         Commands::Clipboard { delete } => clipboard::run(ctx.runner, delete).map(|()| 0),
         Commands::Emoji { picker, fetch } => {
             emoji::run(ctx.runner, &ctx.paths, picker, fetch).map(|()| 0)

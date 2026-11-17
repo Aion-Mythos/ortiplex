@@ -5,6 +5,8 @@ pub struct Paths {
     pub config_file: PathBuf,
     pub state_dir: PathBuf,
     pub cache_dir: PathBuf,
+    /// The shell's own cache (`$XDG_CACHE_HOME/wernixshell`).
+    pub shell_cache_dir: PathBuf,
     pub wallpapers_dir: PathBuf,
     pub screenshots_dir: PathBuf,
     pub recordings_dir: PathBuf,
@@ -21,6 +23,7 @@ impl Paths {
             config_file: xdg("XDG_CONFIG_HOME", ".config").join("ortiplex/config.json"),
             state_dir: xdg("XDG_STATE_HOME", ".local/state").join("ortiplex"),
             cache_dir: xdg("XDG_CACHE_HOME", ".cache").join("ortiplex"),
+            shell_cache_dir: xdg("XDG_CACHE_HOME", ".cache").join("wernixshell"),
             wallpapers_dir: dir("ORTIPLEX_WALLPAPERS_DIR", "Pictures/Wallpapers"),
             screenshots_dir: dir("ORTIPLEX_SCREENSHOTS_DIR", "Pictures/Screenshots"),
             recordings_dir: dir("ORTIPLEX_RECORDINGS_DIR", "Videos/Recordings"),
@@ -62,6 +65,7 @@ mod tests {
         assert_eq!(p.config_file, PathBuf::from("/c/ortiplex/config.json"));
         assert_eq!(p.state_dir, PathBuf::from("/s/ortiplex"));
         assert_eq!(p.cache_dir, PathBuf::from("/k/ortiplex"));
+        assert_eq!(p.shell_cache_dir, PathBuf::from("/k/wernixshell"));
     }
 
     #[test]
@@ -74,6 +78,7 @@ mod tests {
         );
         assert_eq!(p.state_dir, PathBuf::from("/h/.local/state/ortiplex"));
         assert_eq!(p.cache_dir, PathBuf::from("/h/.cache/ortiplex"));
+        assert_eq!(p.shell_cache_dir, PathBuf::from("/h/.cache/wernixshell"));
         assert_eq!(p.wallpapers_dir, PathBuf::from("/h/Pictures/Wallpapers"));
         assert_eq!(p.screenshots_dir, PathBuf::from("/h/Pictures/Screenshots"));
         assert_eq!(p.recordings_dir, PathBuf::from("/h/Videos/Recordings"));
