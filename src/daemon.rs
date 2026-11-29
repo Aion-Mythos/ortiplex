@@ -24,11 +24,19 @@ const PACMAN_CONF: &str = "/etc/pacman.conf";
 #[derive(Serialize, Deserialize, Debug, PartialEq)]
 #[serde(tag = "op", rename_all = "lowercase")]
 pub enum Request {
-    Pacman { args: Vec<String> },
-    Snap { name: String },
+    Pacman {
+        args: Vec<String>,
+    },
+    Snap {
+        name: String,
+    },
     Snaps,
-    Fallback { name: String },
+    Fallback {
+        name: String,
+    },
     Multilib,
+    /// Make yay use IPv4 for the AUR (its IPv6 path resets connections here).
+    AurIpv4,
 }
 
 // ---------- pacman argument checking (daemon side) ----------
@@ -108,6 +116,48 @@ pub fn check_pacman(args: &[String]) -> Result<Auth, String> {
         'S' if ops.contains(['u', 'y']) => Auth::Action("org.ortiplex.update"),
         _ => Auth::None,
     })
+}
+
+// ---------- AUR over IPv4 ----------
+
+const AUR_HOST: &str = "aur.archlinux.org";
+
+/// `ip` commands that blackhole the IPv6 addresses in `addrs`: a connect to a
+/// blackholed address fails at once, so Go (yay) falls straight back to IPv4.
+fn aur_routes(addrs: &[std::net::SocketAddr]) -> Vec<Vec<String>> {
+    let mut seen = Vec::new();
+    for a in addrs {
+        if let std::net::IpAddr::V6(v6) = a.ip()
+            && !seen.contains(&v6)
+        {
+            seen.push(v6);
+        }
+    }
+    seen.iter()
+        .map(|a| {
+            ["ip", "-6", "route", "replace", "blackhole"]
+                .iter()
+                .map(|s| s.to_string())
+                .chain([format!("{a}/128")])
+                .collect()
+        })
+        .collect()
+}
+
+fn route_aur_ipv4(r: &dyn Runner) -> Result<String> {
+    use std::net::ToSocketAddrs;
+    let addrs: Vec<_> = (AUR_HOST, 443)
+        .to_socket_addrs()
+        .with_context(|| format!("resolving {AUR_HOST}"))?
+        .collect();
+    let cmds = aur_routes(&addrs);
+    for c in &cmds {
+        r.output(&c.iter().map(String::as_str).collect::<Vec<_>>(), None)?;
+    }
+    Ok(format!(
+        "{AUR_HOST}: {} IPv6 address(es) routed away, IPv4 is used",
+        cmds.len()
+    ))
 }
 
 // ---------- multilib ----------
@@ -265,6 +315,7 @@ fn dispatch(s: &mut UnixStream, lock: &Mutex<()>) -> Result<i32> {
             snap::fallback(&r, &l, name, &crate::timefmt::now("%Y%m%d%H%M%S"))?
         }
         Request::Multilib => enable_multilib(Path::new(PACMAN_CONF))?,
+        Request::AurIpv4 => route_aur_ipv4(&r)?,
     };
     writeln!(s, "{msg}")?;
     Ok(0)
@@ -340,11 +391,20 @@ pub fn pump(mut from: impl Read, out: &mut impl Write) -> Result<i32> {
         .context("bad exit code from the daemon")
 }
 
-pub fn call(req: &Request) -> Result<i32> {
+fn send(req: &Request, out: &mut impl Write) -> Result<i32> {
     let mut s = UnixStream::connect(SOCKET)
         .with_context(|| format!("cannot reach the ortiplex daemon at {SOCKET}; run: sudo systemctl enable --now ortiplexd"))?;
     writeln!(s, "{}", serde_json::to_string(req)?)?;
-    pump(s, &mut std::io::stdout())
+    pump(s, out)
+}
+
+pub fn call(req: &Request) -> Result<i32> {
+    send(req, &mut std::io::stdout())
+}
+
+/// Like `call`, but prints nothing.
+pub fn call_quiet(req: &Request) -> Result<i32> {
+    send(req, &mut std::io::sink())
 }
 
 #[cfg(test)]
@@ -466,6 +526,27 @@ mod tests {
         ] {
             assert!(check_pacman(&a(bad)).is_err(), "{bad:?}");
         }
+    }
+
+    #[test]
+    fn only_ipv6_addresses_get_blackholed() {
+        let addrs: Vec<std::net::SocketAddr> = vec![
+            "209.126.35.78:443".parse().unwrap(),
+            "[2604:cac0:a104:d::2]:443".parse().unwrap(),
+            "[2604:cac0:a104:d::2]:80".parse().unwrap(), // same address, other port
+        ];
+        assert_eq!(
+            aur_routes(&addrs),
+            [[
+                "ip",
+                "-6",
+                "route",
+                "replace",
+                "blackhole",
+                "2604:cac0:a104:d::2/128"
+            ]]
+        );
+        assert!(aur_routes(&addrs[..1]).is_empty());
     }
 
     #[test]

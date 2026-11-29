@@ -30,6 +30,19 @@ pub struct Ctx<'a> {
 
 /// Dispatch a parsed command; returns the process exit code.
 pub fn run(ctx: &Ctx, cmd: Commands) -> Result<i32> {
+    // yay talks to the AUR; its IPv6 path resets connections on this network.
+    if ctx.daemon
+        && matches!(
+            cmd,
+            Commands::Install { .. }
+                | Commands::Search { .. }
+                | Commands::Update { .. }
+                | Commands::Get { thing: Some(_) }
+                | Commands::Letmeripp { .. }
+        )
+    {
+        let _ = daemon::call_quiet(&Request::AurIpv4);
+    }
     let pkg =
         |op, items: &[String], yes| pkg::run(ctx.runner, ctx.euid, ctx.daemon, op, items, yes);
     match cmd {
