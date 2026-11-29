@@ -1,10 +1,11 @@
-# Maintainer: Wernix OS
+# Maintainer: Aion <https://github.com/Aion-Mythos>
 pkgname=ortiplex
 pkgver=0.1.0
 pkgrel=1
 pkgdesc='Wernix OS system manager: package basics over yay and the Wernix Shell backend'
 arch=('x86_64')
-license=('unknown') # TODO: pick a licence and set it in Cargo.toml too
+url='https://github.com/Aion-Mythos/ortiplex'
+license=('MIT')
 depends=(
   gcc-libs glibc
   yay pacman             # install/remove/search/update/get
@@ -22,34 +23,35 @@ optdepends=(
   'xdg-utils: open recordings from the notification'
   'foot: default terminal for the sysmon toggle'
 )
-makedepends=(cargo)
+makedepends=(cargo git)
 # makepkg's C -flto makes ring (via ureq) emit bitcode rust-lld can't link.
 options=('!lto')
 # No conflicts/replaces with caelestia-cli: no shared files, and caelestia-shell
 # plus the current keybinds still need it until they move to ortiplex.
-
-# shortcut: builds the checkout this file sits in; switch to a git/tarball
-# source=() with checksums once the repo is published.
-_src="$startdir/.."
-_pk="$startdir"
+# shortcut: pinned by tag, not by checksum (git sources can't be summed); pin
+# #commit= instead if tags may be moved.
+source=("$pkgname::git+$url.git#tag=v$pkgver")
+sha256sums=('SKIP')
 
 build() {
-  cd "$_src"
-  export CARGO_TARGET_DIR="$srcdir/target"
+  cd "$pkgname"
+  export CARGO_TARGET_DIR=target
   cargo build --release --locked
 }
 
 check() {
-  cd "$_src"
-  export CARGO_TARGET_DIR="$srcdir/target"
+  cd "$pkgname"
+  export CARGO_TARGET_DIR=target
   cargo test --release --locked
 }
 
 package() {
-  install -Dm755 "$srcdir/target/release/ortiplex" "$pkgdir/usr/bin/ortiplex"
-  install -Dm644 "$_src/data/emojis.txt" "$pkgdir/usr/share/ortiplex/emojis.txt"
+  cd "$pkgname"
+  install -Dm755 target/release/ortiplex "$pkgdir/usr/bin/ortiplex"
+  install -Dm644 data/emojis.txt "$pkgdir/usr/share/ortiplex/emojis.txt"
   # yay's `--sudo ortiplex-root`: same binary, forwards pacman calls to the daemon
   ln -s ortiplex "$pkgdir/usr/bin/ortiplex-root"
-  install -Dm644 "$_pk/ortiplexd.service" "$pkgdir/usr/lib/systemd/system/ortiplexd.service"
-  install -Dm644 "$_pk/org.ortiplex.policy" "$pkgdir/usr/share/polkit-1/actions/org.ortiplex.policy"
+  install -Dm644 packaging/ortiplexd.service "$pkgdir/usr/lib/systemd/system/ortiplexd.service"
+  install -Dm644 packaging/org.ortiplex.policy "$pkgdir/usr/share/polkit-1/actions/org.ortiplex.policy"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
 }

@@ -8,9 +8,13 @@ Wernix Shell (`shell`, `toggle`, `screenshot`, `record`, `clipboard`, `emoji`,
 ## Install
 
 ```sh
-cd packaging
+git clone https://github.com/Aion-Mythos/ortiplex
+cd ortiplex/packaging
 makepkg -si
 ```
+
+`makepkg` builds the release tagged in the PKGBUILD (`v0.1.0`). To hack on the
+code, use `cargo build --release` in the repo root instead.
 
 It installs next to `caelestia-cli` (no shared files); remove that once
 nothing calls `caelestia` any more. Don't run ortiplex as root; it calls sudo
@@ -51,3 +55,7 @@ ortiplex letmeripp [-sn]  # probe GPU, snapshot, install steam, vulkan, prism, g
 cargo test
 cargo clippy --all-targets -- -D warnings
 ```
+
+## Licence
+
+MIT, see `LICENSE`.
