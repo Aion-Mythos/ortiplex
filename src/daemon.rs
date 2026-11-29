@@ -49,6 +49,16 @@ pub fn check_pacman(args: &[String]) -> Result<Auth, String> {
     let mut it = args.iter().map(String::as_str);
     while let Some(a) = it.next() {
         match a {
+            // yay adds `--config /etc/pacman.conf` and `--` to every call.
+            "--" => {
+                pkgs.extend(it.by_ref());
+                break;
+            }
+            "--config" => {
+                if it.next() != Some("/etc/pacman.conf") {
+                    return Err("only --config /etc/pacman.conf is allowed".into());
+                }
+            }
             "--needed" | "--noconfirm" | "--asdeps" | "--asexplicit" | "--noprogressbar" => {}
             "--sysupgrade" => ops.push('u'),
             "--refresh" => ops.push('y'),
@@ -371,6 +381,52 @@ mod tests {
             check_pacman(&a(&["--sysupgrade", "-S", "--color", "always"])),
             Ok(Auth::Action("org.ortiplex.update"))
         );
+    }
+
+    #[test]
+    fn yays_real_invocations() {
+        // Captured from yay 13 with `--sudo echo`.
+        assert_eq!(
+            check_pacman(&a(&[
+                "-S",
+                "-y",
+                "--noconfirm",
+                "--config",
+                "/etc/pacman.conf",
+                "--"
+            ])),
+            Ok(Auth::Action("org.ortiplex.update"))
+        );
+        assert_eq!(
+            check_pacman(&a(&[
+                "-S",
+                "--noconfirm",
+                "--needed",
+                "--config",
+                "/etc/pacman.conf",
+                "--",
+                "steam",
+                "lib32-mesa"
+            ])),
+            Ok(Auth::None)
+        );
+        assert_eq!(
+            check_pacman(&a(&[
+                "-R",
+                "-s",
+                "-n",
+                "--noconfirm",
+                "--config",
+                "/etc/pacman.conf",
+                "--",
+                "lib32-mesa"
+            ])),
+            Ok(Auth::Action("org.ortiplex.remove"))
+        );
+        // Anything after `--` is still checked as a package argument.
+        assert!(check_pacman(&a(&["-S", "--", "a;b"])).is_err());
+        assert!(check_pacman(&a(&["-U", "--", "https://x/y.pkg.tar.zst"])).is_err());
+        assert!(check_pacman(&a(&["-S", "--config", "/tmp/evil.conf", "--", "foo"])).is_err());
     }
 
     #[test]
