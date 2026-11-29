@@ -109,11 +109,21 @@ impl Hypr for SocketHypr {
 
     fn dispatch(&self, d: &str, args: &[&str]) -> Result<bool> {
         let msg = dispatch_string(self.is_lua(), d, args);
-        Ok(self.send(&msg)? == "ok")
+        let reply = self.send(&msg)?;
+        if reply != "ok" {
+            bail!("hyprland rejected `{msg}`: {reply}");
+        }
+        Ok(true)
     }
 
     fn batch(&self, msgs: &[String]) -> Result<String> {
-        self.send(&format!("[[BATCH]]{}", msgs.join(";")))
+        let reply = self.send(&format!("[[BATCH]]{}", msgs.join(";")))?;
+        // One `ok` per command; anything else is an error message.
+        if reply.replace("ok", "").is_empty() {
+            Ok(reply)
+        } else {
+            bail!("hyprland rejected batch: {reply}")
+        }
     }
 
     fn is_lua(&self) -> bool {
@@ -282,6 +292,24 @@ mod tests {
         let out = h.batch(&["a 1".to_string(), "b 2".to_string()]).unwrap();
         assert_eq!(out, "okok");
         assert_eq!(srv.join().unwrap(), "[[BATCH]]a 1;b 2");
+    }
+
+    #[test]
+    fn rejected_commands_are_errors() {
+        let dir = tempfile::tempdir().unwrap();
+        let sock = dir.path().join(".socket.sock");
+        let srv = serve(&sock, "invalid dispatcher");
+        let h = SocketHypr::with_paths(sock.clone(), dir.path().join("x"));
+        h.lua.set(false).unwrap();
+        let e = h.dispatch("nope", &[]).unwrap_err().to_string();
+        srv.join().unwrap();
+        assert!(e.contains("invalid dispatcher"), "{e}");
+
+        std::fs::remove_file(&sock).unwrap();
+        let srv = serve(&sock, "okinvalid window");
+        let e = h.batch(&["a".into(), "b".into()]).unwrap_err().to_string();
+        srv.join().unwrap();
+        assert!(e.contains("invalid window"), "{e}");
     }
 
     #[test]

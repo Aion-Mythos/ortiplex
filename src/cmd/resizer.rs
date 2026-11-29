@@ -307,6 +307,13 @@ fn apply_actions(
         cmds.push(make_float(lua, &address));
     }
     if has("pip") {
+        // PiP only works on floating windows: send the queued float first.
+        if !cmds.is_empty()
+            && let Err(e) = h.batch(&cmds)
+        {
+            error(&format!("failed to float window {address}: {e}"));
+            return false;
+        }
         apply_pip(h, window_id);
         return true;
     }
@@ -335,9 +342,10 @@ fn valid_id(id: &str) -> bool {
     id.chars().all(|c| c.is_ascii_hexdigit())
 }
 
-/// Handle one socket2 event line (`windowtitle...` or `openwindow...`).
+/// Handle one socket2 event line (`windowtitlev2...` or `openwindow...`).
 pub fn handle_event(h: &dyn Hypr, rules: &[Rule], limiter: &mut RateLimiter, event: &str) {
-    if event.starts_with("windowtitle") {
+    // Hyprland sends `windowtitle` and `windowtitlev2` for one change; use only v2.
+    if event.starts_with("windowtitlev2>>") {
         handle_title_event(h, rules, limiter, event);
     } else if event.starts_with("openwindow") {
         handle_open_event(h, rules, limiter, event);
@@ -687,7 +695,7 @@ mod tests {
         let rules = default_rules();
         let f = FakeHypr::default();
         f.set_json("clients", client(false));
-        handle_event(&f, &rules, &mut RateLimiter::default(), "windowtitle>>ab");
+        handle_event(&f, &rules, &mut RateLimiter::default(), "windowtitlev2>>ab");
         assert_eq!(
             f.batches.borrow()[0],
             vec![
@@ -699,7 +707,12 @@ mod tests {
 
         let f = FakeHypr::default();
         f.set_json("clients", client(true));
-        handle_event(&f, &rules, &mut RateLimiter::default(), "windowtitle>>>ab");
+        handle_event(
+            &f,
+            &rules,
+            &mut RateLimiter::default(),
+            "windowtitlev2>>>ab",
+        );
         assert_eq!(
             f.batches.borrow()[0],
             vec![
@@ -738,7 +751,7 @@ mod tests {
             "monitors",
             json!([{"id": 0, "x": 0, "y": 0, "width": 1920, "height": 1080, "scale": 1.0}]),
         );
-        handle_event(&f, &rules, &mut RateLimiter::default(), "windowtitle>>ab");
+        handle_event(&f, &rules, &mut RateLimiter::default(), "windowtitlev2>>ab");
         assert_eq!(
             f.batches.borrow()[0],
             vec![
@@ -767,6 +780,27 @@ mod tests {
                 "dispatch centerwindow".to_string()
             ]]
         );
+    }
+
+    #[test]
+    fn float_is_sent_before_pip() {
+        let f = FakeHypr::default();
+        f.set_json("clients", json!([{"address": "0xab", "floating": false}]));
+        let actions = ["float".to_string(), "pip".to_string()];
+        assert!(apply_actions(&f, "ab", "", "", &actions));
+        assert_eq!(
+            f.batches.borrow()[0],
+            ["dispatch togglefloating address:0xab"]
+        );
+    }
+
+    #[test]
+    fn plain_windowtitle_event_is_ignored() {
+        let f = FakeHypr::default();
+        f.set_json("clients", client(true));
+        let rules = [rule("Bitwarden", MatchType::TitleContains)];
+        handle_event(&f, &rules, &mut RateLimiter::default(), "windowtitle>>ab,x");
+        assert!(f.batches.borrow().is_empty());
     }
 
     #[test]

@@ -32,13 +32,13 @@ Out of v1: rai (cancelled); boot, ai, security, wwnt, oi (later); all colour/sch
 | 7 | `wallpaper` (no colours) | done |
 | 8 | `resizer` | done (review fixes applied) |
 
-`cargo test`: 110 unit + 2 integration passing. `cargo clippy --all-targets -- -D warnings`: clean.
+`cargo test`: 115 unit + 2 integration passing. `cargo clippy --all-targets -- -D warnings`: clean.
 Nothing has been run on a real Hyprland session yet. All testing used fakes.
 
 ## Open work, in order
 
 ### A. Task 8 review fixes: done
-Applied: Hyprland errors are printed instead of swallowed (with a test), PiP guards zero height/scale, `regex` pinned. Not done: compiling regexes once (needs `Rule` reshaped; tiny gain).
+Applied: Hyprland errors are printed instead of swallowed (with a test), PiP guards zero height/scale, `regex` pinned. Also done later: Hyprland `dispatch`/`batch` fail on non-`ok` replies; `float`+`pip` floats first; the daemon uses `windowtitlev2` only; screenshot cache copy is always removed; random wallpaper canonicalizes its folder; thumbnails/first frames are written atomically. Not done: compiling regexes once (needs `Rule` reshaped; tiny gain).
 
 Also fixed from a whole-repo audit:
 - `ortiplex record` stores its recorder's pid in `$XDG_STATE_HOME/ortiplex/record/pid.txt` and only pauses/stops that pid (checked against `pidof`), so it never kills the shell's recorder. Stop gives up after 10 s.
@@ -48,7 +48,7 @@ Also fixed from a whole-repo audit:
 ### B. Align ortiplex with the real Wernix Shell (replaces plan Task 10)
 The plan assumed the shell (`~/code/vaxison`) still called the `caelestia` CLI. It does not: the fork is already fully rebranded and calls no CLI at all. So there is nothing to rename in the shell. Instead ortiplex must match what the shell does:
 - Wallpaper state: done (see A).
-- Env vars: the shell reads `WERNIXSHELL_WALLPAPERS_DIR` and `WERNIXSHELL_RECORDINGS_DIR`; ortiplex reads `ORTIPLEX_*`. Fall back to the `WERNIXSHELL_*` ones.
+- Env vars: done. `WERNIXSHELL_WALLPAPERS_DIR` / `WERNIXSHELL_RECORDINGS_DIR` are the fallback after `ORTIPLEX_*`.
 - The shell records with `gpu-screen-recorder` + `gsr-cli` over `$XDG_RUNTIME_DIR/wernixshell-gsr.sock`. `ortiplex record` starts its own recorder, so the two don't know about each other. Decide: keep both, or make `ortiplex record` drive the shell's recorder.
 - Shell IPC targets available: audio, brightness, drawers, gameMode, hypr, idleInhibitor, lock, mpris, nexus, notifs, picker (`open/openFreeze/openClip/openFreezeClip`), theme, toaster, wallpaper. GlobalShortcut appid is `wernixshell`.
 - Shell cache is `~/.cache/wernixshell` (ortiplex's log filter already uses it).

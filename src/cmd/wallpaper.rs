@@ -106,6 +106,9 @@ fn still_for(r: &dyn Runner, paths: &Paths, wall: &Path) -> Result<PathBuf> {
         return Ok(out);
     }
     fs::create_dir_all(out.parent().expect("has parent"))?;
+    // Write aside, then rename: a killed ffmpeg must not leave a file that
+    // looks finished. The name keeps the extension the tools infer the format from.
+    let tmp = out.with_file_name("first_frame.tmp.png");
     if is_video(wall) {
         r.output(
             &[
@@ -117,14 +120,15 @@ fn still_for(r: &dyn Runner, paths: &Paths, wall: &Path) -> Result<PathBuf> {
                 &wall.to_string_lossy(),
                 "-frames:v",
                 "1",
-                &out.to_string_lossy(),
+                &tmp.to_string_lossy(),
             ],
             None,
         )?;
     } else {
         // Decoding a gif yields its first frame.
-        image::open(wall)?.to_rgb8().save(&out)?;
+        image::open(wall)?.to_rgb8().save(&tmp)?;
     }
+    fs::rename(&tmp, &out)?;
     Ok(out)
 }
 
@@ -140,8 +144,10 @@ fn get_thumb(still: &Path, paths: &Paths) -> Result<PathBuf> {
             img
         };
         fs::create_dir_all(thumb.parent().expect("has parent"))?;
+        let tmp = thumb.with_file_name("thumbnail.tmp.jpg");
         img.to_rgb8()
-            .save_with_format(&thumb, image::ImageFormat::Jpeg)?;
+            .save_with_format(&tmp, image::ImageFormat::Jpeg)?;
+        fs::rename(&tmp, &thumb)?;
     }
     Ok(thumb)
 }
@@ -263,6 +269,9 @@ pub fn run(
         } else {
             PathBuf::from(dir)
         };
+        // The saved current path is canonical; scan paths must be too, or the
+        // "not the current one" check never matches under a symlinked folder.
+        let dir = dir.canonicalize().unwrap_or(dir);
         let walls = get_wallpapers(r, h, &dir, a.no_filter, a.threshold)?;
         let cur = current_wallpaper(paths);
         let pick = pick_random(walls, cur.as_deref().map(Path::new), &mut rand::rng())?;
@@ -472,6 +481,29 @@ mod tests {
         .unwrap();
         let got = fs::read_to_string(paths.shell_wallpaper_dir.join("path.txt")).unwrap();
         assert!(got.ends_with("sub/big.png"), "{got}");
+    }
+
+    #[test]
+    fn random_under_symlinked_dir_skips_current() {
+        let d = tempfile::tempdir().unwrap();
+        let paths = test_paths(d.path());
+        let real = d.path().join("real");
+        fs::create_dir(&real).unwrap();
+        png(&real.join("a.png"), 10, 10);
+        png(&real.join("b.png"), 10, 10);
+        let link = d.path().join("link");
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+        let wp = &paths.shell_wallpaper_dir;
+        fs::create_dir_all(wp).unwrap();
+        let cur = real.canonicalize().unwrap().join("a.png");
+        fs::write(wp.join("path.txt"), cur.to_str().unwrap()).unwrap();
+        for _ in 0..10 {
+            let a = args(Some(link.to_str().unwrap()), None, true);
+            run(&FakeRunner::default(), None, &paths, &Config::default(), &a).unwrap();
+            let got = fs::read_to_string(wp.join("path.txt")).unwrap();
+            assert!(got.ends_with("b.png"), "{got}");
+            fs::write(wp.join("path.txt"), cur.to_str().unwrap()).unwrap();
+        }
     }
 
     #[test]

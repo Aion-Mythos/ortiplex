@@ -9,6 +9,8 @@ use anyhow::{Context, Result, anyhow};
 const ACTION_HANDLER: &str = r#"
 dest=$1
 new_dest=$2
+# The cache copy is only a hand-off: drop it however the notification ends.
+trap 'rm -f -- "$dest"' EXIT
 action=$(notify-send -a ortiplex \
     -i image-x-generic-symbolic \
     -h "STRING:image-path:$dest" \
@@ -19,7 +21,7 @@ action=$(notify-send -a ortiplex \
 
 case "$action" in
     open)
-        exec swappy -f "$dest"
+        swappy -f "$dest"
         ;;
     save)
         mkdir -p -- "$(dirname -- "$new_dest")" && mv -- "$dest" "$new_dest" || exit 1
