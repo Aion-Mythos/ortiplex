@@ -31,10 +31,42 @@ pub fn refuse_root(euid: u32) -> Result<()> {
     Ok(())
 }
 
-pub fn run(r: &dyn Runner, euid: u32, op: PkgOp, items: &[String], yes: bool) -> Result<i32> {
+/// `yay`, sending its privileged pacman calls through the ortiplex daemon when
+/// it is up (yay and makepkg can't run as root, the daemon can).
+pub fn yay_cmd(daemon: bool) -> Vec<&'static str> {
+    if daemon {
+        vec!["yay", "--sudo", "ortiplex-root"]
+    } else {
+        vec!["yay"]
+    }
+}
+
+/// With the daemon, pacman can't ask on a terminal, so ask here first.
+fn confirm_remove(r: &dyn Runner, items: &[String]) -> Result<bool> {
+    let mut cmd = vec!["pacman", "-Rns", "-p", "--print-format", "%n"];
+    cmd.extend(items.iter().map(String::as_str));
+    let list = String::from_utf8_lossy(&r.output(&cmd, None)?).replace('\n', " ");
+    print!("Remove: {}\nProceed? [y/N] ", list.trim());
+    std::io::Write::flush(&mut std::io::stdout())?;
+    let mut answer = String::new();
+    std::io::stdin().read_line(&mut answer)?;
+    Ok(answer.trim().eq_ignore_ascii_case("y"))
+}
+
+pub fn run(
+    r: &dyn Runner,
+    euid: u32,
+    daemon: bool,
+    op: PkgOp,
+    items: &[String],
+    yes: bool,
+) -> Result<i32> {
     refuse_root(euid)?;
+    if daemon && op == PkgOp::Remove && !yes && !confirm_remove(r, items)? {
+        return Ok(1);
+    }
     let args = yay_args(op, items, yes);
-    let mut cmd: Vec<&str> = vec!["yay"];
+    let mut cmd = yay_cmd(daemon);
     cmd.extend(args.iter().map(String::as_str));
     r.status(&cmd)
 }
@@ -75,7 +107,7 @@ mod tests {
     fn root_is_refused() {
         let f = FakeRunner::default();
         for op in [PkgOp::Install, PkgOp::Remove, PkgOp::Search, PkgOp::Update] {
-            let err = run(&f, 0, op, &s(&["x"]), false).unwrap_err();
+            let err = run(&f, 0, false, op, &s(&["x"]), false).unwrap_err();
             assert_eq!(
                 err.to_string(),
                 "don't run ortiplex as root; it asks for sudo itself"
@@ -88,7 +120,27 @@ mod tests {
     fn run_invokes_yay_and_returns_code() {
         let f = FakeRunner::default();
         f.push_status(3);
-        assert_eq!(run(&f, 1000, PkgOp::Install, &s(&["a"]), true).unwrap(), 3);
+        assert_eq!(
+            run(&f, 1000, false, PkgOp::Install, &s(&["a"]), true).unwrap(),
+            3
+        );
         assert_eq!(f.calls(), vec![vec!["yay", "-S", "--noconfirm", "a"]]);
+    }
+
+    #[test]
+    fn daemon_routes_yays_sudo_through_the_shim() {
+        let f = FakeRunner::default();
+        run(&f, 1000, true, PkgOp::Install, &s(&["a"]), true).unwrap();
+        assert_eq!(
+            f.calls(),
+            vec![vec![
+                "yay",
+                "--sudo",
+                "ortiplex-root",
+                "-S",
+                "--noconfirm",
+                "a"
+            ]]
+        );
     }
 }

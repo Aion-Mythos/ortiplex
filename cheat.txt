@@ -17,3 +17,9 @@ Shell
   ortiplex shell [-d] [-r] [-k]      start, restart or kill the shell
   ortiplex toggle <workspace>        toggle a special workspace
   ortiplex resizer [-d] [pattern]    window resizer daemon
+
+System
+  ortiplex snap <name>               snapshot the system under a name
+  ortiplex snaps                     list the snapshots
+  ortiplex fallback <name>           boot into that snapshot at the next reboot
+  ortiplex letmeripp [-sn] [-y]      gaming setup for this hardware (-sn: NVIDIA drivers too)

@@ -1,5 +1,6 @@
 pub mod clipboard;
 pub mod emoji;
+pub mod letmeripp;
 pub mod record;
 pub mod resizer;
 pub mod screenshot;
@@ -9,6 +10,7 @@ pub mod wallpaper;
 
 use crate::cli::Commands;
 use crate::config::Config;
+use crate::daemon::{self, Request};
 use crate::hypr::SocketHypr;
 use crate::paths::Paths;
 use crate::pkg::{self, PkgOp};
@@ -22,17 +24,20 @@ pub struct Ctx<'a> {
     pub config: Config,
     pub runner: &'a dyn Runner,
     pub euid: u32,
+    /// The root daemon is running (its socket exists).
+    pub daemon: bool,
 }
 
 /// Dispatch a parsed command; returns the process exit code.
 pub fn run(ctx: &Ctx, cmd: Commands) -> Result<i32> {
-    let pkg = |op, items: &[String], yes| pkg::run(ctx.runner, ctx.euid, op, items, yes);
+    let pkg =
+        |op, items: &[String], yes| pkg::run(ctx.runner, ctx.euid, ctx.daemon, op, items, yes);
     match cmd {
         Commands::Install { pkgs, yes } => pkg(PkgOp::Install, &pkgs, yes),
         Commands::Remove { pkgs, yes } => pkg(PkgOp::Remove, &pkgs, yes),
         Commands::Search { term } => pkg(PkgOp::Search, &[term], false),
         Commands::Update { yes } => pkg(PkgOp::Update, &[], yes),
-        Commands::Get { thing } => get::run(ctx.runner, ctx.euid, thing.as_deref()),
+        Commands::Get { thing } => get::run(ctx.runner, ctx.euid, ctx.daemon, thing.as_deref()),
         Commands::Cheat => {
             print!("{}", cheat::text());
             Ok(0)
@@ -70,5 +75,12 @@ pub fn run(ctx: &Ctx, cmd: Commands) -> Result<i32> {
             let h = SocketHypr::from_env()?;
             resizer::run(&h, &ctx.config, &args).map(|()| 0)
         }
+        Commands::Snap { name } => daemon::call(&Request::Snap { name }),
+        Commands::Snaps => daemon::call(&Request::Snaps),
+        Commands::Fallback { name } => daemon::call(&Request::Fallback { name }),
+        Commands::Letmeripp { nvidia, yes } => {
+            letmeripp::run(ctx.runner, ctx.euid, ctx.daemon, nvidia, yes)
+        }
+        Commands::Daemon => daemon::run_daemon().map(|()| 0),
     }
 }

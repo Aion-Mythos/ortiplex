@@ -11,7 +11,7 @@ pub const BUNDLES: &[(&str, &str, &[&str])] = &[
     ),
 ];
 
-pub fn run(r: &dyn Runner, euid: u32, name: Option<&str>) -> Result<i32> {
+pub fn run(r: &dyn Runner, euid: u32, daemon: bool, name: Option<&str>) -> Result<i32> {
     let Some(name) = name else {
         for (n, desc, _) in BUNDLES {
             println!("{n}  {desc}");
@@ -22,7 +22,8 @@ pub fn run(r: &dyn Runner, euid: u32, name: Option<&str>) -> Result<i32> {
     let Some((_, _, pkgs)) = BUNDLES.iter().find(|(n, _, _)| *n == name) else {
         bail!("unknown bundle '{name}'; run 'ortiplex get' to list");
     };
-    let mut cmd = vec!["yay", "-S"];
+    let mut cmd = crate::pkg::yay_cmd(daemon);
+    cmd.push("-S");
     cmd.extend(pkgs.iter().copied());
     r.status(&cmd)
 }
@@ -35,14 +36,14 @@ mod tests {
     #[test]
     fn get_runs_bundle_packages() {
         let f = FakeRunner::default();
-        assert_eq!(run(&f, 1000, Some("plasma")).unwrap(), 0);
+        assert_eq!(run(&f, 1000, false, Some("plasma")).unwrap(), 0);
         assert_eq!(f.calls(), vec![vec!["yay", "-S", "plasma-meta", "sddm"]]);
     }
 
     #[test]
     fn get_unknown_errors() {
         let f = FakeRunner::default();
-        let err = run(&f, 1000, Some("nope")).unwrap_err();
+        let err = run(&f, 1000, false, Some("nope")).unwrap_err();
         assert_eq!(
             err.to_string(),
             "unknown bundle 'nope'; run 'ortiplex get' to list"
@@ -53,8 +54,8 @@ mod tests {
     #[test]
     fn get_list_needs_no_runner_or_root() {
         let f = FakeRunner::default();
-        assert_eq!(run(&f, 0, None).unwrap(), 0);
+        assert_eq!(run(&f, 0, false, None).unwrap(), 0);
         assert!(f.calls().is_empty());
-        assert!(run(&f, 0, Some("plasma")).is_err());
+        assert!(run(&f, 0, false, Some("plasma")).is_err());
     }
 }

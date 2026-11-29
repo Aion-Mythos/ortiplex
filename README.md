@@ -16,6 +16,30 @@ It installs next to `caelestia-cli` (no shared files); remove that once
 nothing calls `caelestia` any more. Don't run ortiplex as root; it calls sudo
 itself through yay.
 
+Then start the root daemon (pacman, snapshots) once:
+
+```sh
+sudo systemctl enable --now ortiplexd
+```
+
+## Root daemon
+
+`ortiplexd` runs as root and listens on `/run/ortiplex.sock` (group `wheel`).
+yay runs as you with `--sudo ortiplex-root`, which forwards each `pacman`
+call to the daemon. Installing needs no password; removing and updating ask
+through polkit. The daemon only accepts a short allowlist of pacman options.
+
+## Snapshots and gaming setup
+
+```sh
+ortiplex snap x3          # named btrfs snapshot (also saves /boot's kernels)
+ortiplex snaps            # list them
+ortiplex fallback x3      # root becomes x3 at the next reboot; old root kept
+ortiplex letmeripp [-sn]  # probe GPU, snapshot, install steam, vulkan, prism, gzdoom, freedoom
+```
+
+`-sn` (sadly nvidia) also installs the NVIDIA drivers.
+
 ## Config
 
 `~/.config/ortiplex/config.json`, all keys optional: `toggles`,

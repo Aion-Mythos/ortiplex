@@ -74,6 +74,24 @@ pub enum Commands {
     Wallpaper(WallpaperArgs),
     /// window resizer daemon
     Resizer(ResizerArgs),
+    /// take a named snapshot of the system (ortiplex snap x3)
+    Snap { name: String },
+    /// list the named snapshots
+    Snaps,
+    /// boot into a named snapshot at the next reboot (ortiplex fallback x3)
+    Fallback { name: String },
+    /// gaming setup: probe the hardware, snapshot, install only what fits
+    Letmeripp {
+        /// also install NVIDIA drivers (sadly nvidia); write it as -sn
+        #[arg(long = "sn")]
+        nvidia: bool,
+        /// do not ask for confirmation
+        #[arg(short, long)]
+        yes: bool,
+    },
+    /// run the root daemon (started by systemd)
+    #[command(hide = true)]
+    Daemon,
 }
 
 #[derive(Debug, Args)]

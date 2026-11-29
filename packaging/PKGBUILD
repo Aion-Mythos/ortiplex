@@ -15,6 +15,8 @@ depends=(
   wl-clipboard cliphist fuzzel  # clipboard, emoji -p
   libnotify glib2        # notify-send, gdbus
   ffmpeg                 # wallpaper: video size and first frame
+  polkit                 # remove/update ask for a password (daemon)
+  btrfs-progs util-linux # snap, fallback (btrfs, mount, findmnt)
 )
 optdepends=(
   'xdg-utils: open recordings from the notification'
@@ -29,6 +31,7 @@ options=('!lto')
 # shortcut: builds the checkout this file sits in; switch to a git/tarball
 # source=() with checksums once the repo is published.
 _src="$startdir/.."
+_pk="$startdir"
 
 build() {
   cd "$_src"
@@ -45,4 +48,8 @@ check() {
 package() {
   install -Dm755 "$srcdir/target/release/ortiplex" "$pkgdir/usr/bin/ortiplex"
   install -Dm644 "$_src/data/emojis.txt" "$pkgdir/usr/share/ortiplex/emojis.txt"
+  # yay's `--sudo ortiplex-root`: same binary, forwards pacman calls to the daemon
+  ln -s ortiplex "$pkgdir/usr/bin/ortiplex-root"
+  install -Dm644 "$_pk/ortiplexd.service" "$pkgdir/usr/lib/systemd/system/ortiplexd.service"
+  install -Dm644 "$_pk/org.ortiplex.policy" "$pkgdir/usr/share/polkit-1/actions/org.ortiplex.policy"
 }

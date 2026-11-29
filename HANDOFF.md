@@ -79,3 +79,11 @@ Build on Arch, run each command inside Hyprland. Things only a real session can 
 - `shell -k` timeouts are count-based (slightly over 5 s / 2 s).
 - `config.rs` and `cmd/resizer.rs` import each other (move `Rule` to a neutral module).
 - No socket timeouts on Hyprland IPC (same as Python).
+
+## Added after v1 (2026-11-29)
+
+- Root daemon (`src/daemon.rs`): `ortiplex daemon`, unit `packaging/ortiplexd.service`, polkit actions `org.ortiplex.remove` / `org.ortiplex.update`. yay is run with `--sudo ortiplex-root` (symlink to the binary) when the socket exists; pacman args are allowlisted (`check_pacman`).
+- Snapshots (`src/snap.rs`): `snap`, `snaps`, `fallback` on btrfs, stored in top-level `@snapshots`, each with a copy of /boot's vmlinuz/initramfs/ucode. Fallback renames `@` to `@.before-<name>-<stamp>` and snapshots the named one as the new `@`.
+- `letmeripp [-sn] [-y]` (`src/cmd/letmeripp.rs`, `src/gpu.rs`): sysfs GPU probe, enables multilib if needed (then asks for `ortiplex update`), snapshots `letmeripp-<time>`, installs the set.
+- **Never run as root yet**: snapshot/fallback on the real btrfs, the daemon's pacman path, the polkit prompt, and whether yay forwards every privileged call through `--sudo` (makepkg's own build-dep installs may not).
+- Open: the Limine entry must use kernel files at the top level of /boot (not readable by the user, unchecked); `fallback` is not password-protected.

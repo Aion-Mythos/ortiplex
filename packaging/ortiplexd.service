@@ -1,0 +1,10 @@
+[Unit]
+Description=ortiplex root daemon (pacman, snapshots)
+After=local-fs.target
+
+[Service]
+ExecStart=/usr/bin/ortiplex daemon
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
