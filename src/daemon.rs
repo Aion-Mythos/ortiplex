@@ -208,13 +208,17 @@ fn authorize(action: &str, p: &Peer) -> Result<()> {
     Ok(())
 }
 
+/// The daemon has no terminal to ask on (yay or `ortiplex remove` already did),
+/// so pacman always gets --noconfirm. It goes first: after `--` it'd be a package.
+fn pacman_argv(args: &[String]) -> Vec<String> {
+    let mut v = vec!["--noconfirm".to_string()];
+    v.extend(args.iter().cloned());
+    v
+}
+
 fn run_pacman(args: &[String], out: &UnixStream) -> Result<i32> {
     let mut c = Command::new("pacman");
-    c.args(args);
-    // yay (or ortiplex remove) already asked; the daemon has no terminal to ask on.
-    if !args.iter().any(|a| a == "--noconfirm") {
-        c.arg("--noconfirm");
-    }
+    c.args(pacman_argv(args));
     let status = c
         .stdin(Stdio::null())
         .stdout(Stdio::from(std::os::fd::OwnedFd::from(out.try_clone()?)))
@@ -381,6 +385,21 @@ mod tests {
             check_pacman(&a(&["--sysupgrade", "-S", "--color", "always"])),
             Ok(Auth::Action("org.ortiplex.update"))
         );
+    }
+
+    #[test]
+    fn noconfirm_comes_before_the_separator() {
+        let argv = pacman_argv(&a(&[
+            "-S",
+            "-y",
+            "--config",
+            "/etc/pacman.conf",
+            "--",
+            "foo",
+        ]));
+        assert_eq!(argv[0], "--noconfirm");
+        assert_eq!(argv.iter().position(|x| x == "--noconfirm"), Some(0));
+        assert!(argv.iter().position(|x| x == "--").unwrap() > 0);
     }
 
     #[test]
