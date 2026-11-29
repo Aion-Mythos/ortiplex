@@ -23,3 +23,14 @@ fn screenshot_outside_hyprland_errors() {
         "error: not running inside Hyprland\n"
     );
 }
+
+#[test]
+fn daemon_does_not_need_home() {
+    let out = Command::new(env!("CARGO_BIN_EXE_ortiplex"))
+        .arg("daemon")
+        .env_remove("HOME")
+        .output()
+        .unwrap();
+    // A normal user is refused for not being root, not for a missing HOME.
+    assert!(String::from_utf8_lossy(&out.stderr).contains("must run as root"));
+}

@@ -31,6 +31,10 @@ fn real_main() -> anyhow::Result<i32> {
         .filter(|a| *a == "-sn")
         .for_each(|a| *a = "--sn".into());
     let cli = cli::Cli::parse_from(args);
+    // The daemon runs under systemd as root with no HOME, so it needs no user paths.
+    if matches!(cli.command, cli::Commands::Daemon) {
+        return daemon::run_daemon().map(|()| 0);
+    }
     let paths = paths::Paths::from_system()?;
     let config = config::Config::load(&paths.config_file);
     let ctx = cmd::Ctx {
