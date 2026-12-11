@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Ortiplex
+Comment=Snapshots, Wernix Shell, window rules and capture settings
+Exec=ortiplex-gui
+Icon=preferences-system
+Terminal=false
+Categories=System;Settings;
+Keywords=wernix;snapshot;shell;hyprland;

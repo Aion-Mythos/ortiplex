@@ -1,0 +1,29 @@
+[package]
+name = "ortiplex-gui"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Leix GUI for ortiplex, the Wernix OS system manager"
+repository = "https://github.com/Aion-Mythos/ortiplex"
+
+[[bin]]
+name = "ortiplex-gui"
+path = "src/main.rs"
+
+[dependencies]
+ortiplex = { path = ".." }
+anyhow = "1.0.104"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = { version = "1.0.154", features = ["preserve_order"] }
+shlex = "2.0.1"
+cxx = "1.0"
+cxx-qt = "0.10"
+cxx-qt-lib = { version = "0.10", features = ["qt_full"] }
+
+[build-dependencies]
+cxx-qt-build = "0.10"
+qt-build-utils = "0.10"
+
+[dev-dependencies]
+ortiplex = { path = "..", features = ["test-support"] }
+tempfile = "3.27.0"
