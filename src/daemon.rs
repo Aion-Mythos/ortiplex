@@ -407,9 +407,41 @@ pub fn call_quiet(req: &Request) -> Result<i32> {
     send(req, &mut std::io::sink())
 }
 
+/// Like `call`, but returns what the daemon said instead of printing it.
+/// A non-zero exit becomes an error carrying the daemon's message.
+pub fn ask(req: &Request) -> Result<String> {
+    let mut out = Vec::new();
+    let code = send(req, &mut out)?;
+    let text = String::from_utf8_lossy(&out).trim().to_string();
+    if code != 0 {
+        bail!("{}", text.strip_prefix("error: ").unwrap_or(&text));
+    }
+    Ok(text)
+}
+
+/// The snapshot names, sorted, as data rather than printed text.
+pub fn snapshots() -> Result<Vec<String>> {
+    Ok(snapshot_names(&ask(&Request::Snaps)?))
+}
+
+/// One snapshot name per non-empty line.
+pub fn snapshot_names(text: &str) -> Vec<String> {
+    text.lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .map(String::from)
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn snapshot_names_skip_blanks() {
+        assert_eq!(snapshot_names("a\n\n b \n"), ["a", "b"]);
+        assert!(snapshot_names("").is_empty());
+    }
 
     fn a(v: &[&str]) -> Vec<String> {
         v.iter().map(|x| x.to_string()).collect()
