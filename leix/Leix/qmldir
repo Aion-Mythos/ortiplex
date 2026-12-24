@@ -1,0 +1,23 @@
+module Leix
+singleton Leix 1.0 Leix.qml
+ContinuousRect 1.0 ContinuousRect.qml
+LeixIcon 1.0 LeixIcon.qml
+LeixFocusRing 1.0 LeixFocusRing.qml
+LeixButton 1.0 LeixButton.qml
+LeixSwitch 1.0 LeixSwitch.qml
+LeixCheck 1.0 LeixCheck.qml
+LeixListGroup 1.0 LeixListGroup.qml
+LeixListRow 1.0 LeixListRow.qml
+LeixCommandRow 1.0 LeixCommandRow.qml
+LeixBadge 1.0 LeixBadge.qml
+LeixTextField 1.0 LeixTextField.qml
+LeixBanner 1.0 LeixBanner.qml
+LeixDialog 1.0 LeixDialog.qml
+LeixToast 1.0 LeixToast.qml
+LeixNavItem 1.0 LeixNavItem.qml
+LeixPageHeader 1.0 LeixPageHeader.qml
+LeixSectionHeader 1.0 LeixSectionHeader.qml
+LeixPixelProgress 1.0 LeixPixelProgress.qml
+LeixLogView 1.0 LeixLogView.qml
+LeixScrollPage 1.0 LeixScrollPage.qml
+LeixSegmented 1.0 LeixSegmented.qml

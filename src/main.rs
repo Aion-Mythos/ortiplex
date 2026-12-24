@@ -1,19 +1,5 @@
-mod cheat;
-mod cli;
-mod cmd;
-mod config;
-mod daemon;
-mod get;
-mod gpu;
-mod hypr;
-mod notify;
-mod paths;
-mod pkg;
-mod runner;
-mod snap;
-mod timefmt;
-
 use clap::Parser;
+use ortiplex::{cli, cmd, config, daemon, paths, runner};
 
 fn real_main() -> anyhow::Result<i32> {
     let mut args: Vec<String> = std::env::args().collect();

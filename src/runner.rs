@@ -173,7 +173,7 @@ impl Runner for SystemRunner {
     }
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 #[derive(Default)]
 pub struct FakeRunner {
     calls: std::cell::RefCell<Vec<Vec<String>>>,
@@ -186,7 +186,7 @@ pub struct FakeRunner {
     envs: std::cell::RefCell<Vec<Vec<(String, String)>>>,
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 impl FakeRunner {
     /// What `try_wait` reports (default None = still running).
     pub fn set_try_wait(&self, code: Option<i32>) {
@@ -226,7 +226,7 @@ impl FakeRunner {
     }
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 impl Runner for FakeRunner {
     fn status(&self, cmd: &[&str]) -> Result<i32> {
         self.record(cmd);

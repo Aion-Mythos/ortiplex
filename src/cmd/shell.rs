@@ -45,6 +45,44 @@ pub fn run(r: &dyn Runner, cache_dir: &Path, args: &ShellArgs) -> Result<()> {
     Ok(())
 }
 
+/// Whether any instance of the shell is running.
+pub fn is_running(r: &dyn Runner) -> Result<bool> {
+    Ok(!instance_pids(r)?.is_empty())
+}
+
+/// The shell's log, with the noisy lines dropped.
+pub fn log_text(r: &dyn Runner, cache_dir: &Path) -> Result<String> {
+    let out = qs(r, &["log"])?;
+    Ok(out
+        .lines()
+        .filter(|l| keep_log_line(l, cache_dir))
+        .collect::<Vec<_>>()
+        .join("\n"))
+}
+
+/// Stop every instance, then start one detached (`ortiplex shell -r -d`).
+pub fn restart_detached(r: &dyn Runner, cache_dir: &Path) -> Result<()> {
+    let args = ShellArgs {
+        message: vec![],
+        daemon: true,
+        restart: true,
+        show: false,
+        log: false,
+        kill: false,
+        log_rules: None,
+    };
+    run(r, cache_dir, &args)
+}
+
+/// Stop every instance (`ortiplex shell -k`).
+pub fn kill(r: &dyn Runner) -> Result<()> {
+    let real_kill = |pid: i32| {
+        // SAFETY: kill has no memory-safety preconditions; a stale pid just fails (ESRCH).
+        unsafe { libc::kill(pid, libc::SIGKILL) };
+    };
+    stop_instances(r, &|| std::thread::sleep(POLL), &real_kill)
+}
+
 fn qs(r: &dyn Runner, args: &[&str]) -> Result<String> {
     let mut cmd = QS.to_vec();
     cmd.extend_from_slice(args);
@@ -176,6 +214,19 @@ mod tests {
         a.daemon = true;
         run(&f, Path::new(CACHE), &a).unwrap();
         assert_eq!(f.calls(), vec![vec!["qs", "-c", "wernixshell", "-n", "-d"]]);
+    }
+
+    #[test]
+    fn running_and_log() {
+        let f = FakeRunner::default();
+        f.push_output(b"No running instances for wernixshell\n".to_vec());
+        assert!(!is_running(&f).unwrap());
+        f.push_output(br#"[{"pid": 42}]"#.to_vec());
+        assert!(is_running(&f).unwrap());
+        f.push_output(
+            format!("ok line\nCannot open: file://{CACHE}/imagecache/x.png\nlast\n").into_bytes(),
+        );
+        assert_eq!(log_text(&f, Path::new(CACHE)).unwrap(), "ok line\nlast");
     }
 
     #[test]

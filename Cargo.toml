@@ -6,6 +6,23 @@ license = "MIT"
 description = "System manager for Wernix OS"
 repository = "https://github.com/Aion-Mythos/ortiplex"
 
+[lib]
+name = "ortiplex"
+path = "src/lib.rs"
+
+[[bin]]
+name = "ortiplex"
+path = "src/main.rs"
+
+[features]
+# Exposes FakeRunner to other crates' tests (the GUI's).
+test-support = []
+
+[workspace]
+members = [".", "gui"]
+# A plain `cargo build` (and the PKGBUILD) builds only the CLI, so it never needs Qt.
+default-members = ["."]
+
 [dependencies]
 anyhow = "1.0.104"
 clap = { version = "4.6.7", features = ["derive", "env"] }
