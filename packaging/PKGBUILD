@@ -1,6 +1,6 @@
 # Maintainer: Aion <https://github.com/Aion-Mythos>
 pkgname=ortiplex
-pkgver=0.1.0
+pkgver=0.1.1
 pkgrel=1
 pkgdesc='Wernix OS system manager: package basics over yay and the Wernix Shell backend'
 arch=('x86_64')
