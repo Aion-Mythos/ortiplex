@@ -195,10 +195,10 @@ mod tests {
     #[test]
     fn version_string() {
         let v = Cli::command().render_version();
-        assert_eq!(v.trim(), "ortiplex 0.1.0");
+        assert_eq!(v.trim(), concat!("ortiplex ", env!("CARGO_PKG_VERSION")));
         let e = Cli::try_parse_from(["ortiplex", "-v"]).unwrap_err();
         assert_eq!(e.kind(), clap::error::ErrorKind::DisplayVersion);
-        assert_eq!(e.to_string().trim(), "ortiplex 0.1.0");
+        assert_eq!(e.to_string().trim(), concat!("ortiplex ", env!("CARGO_PKG_VERSION")));
     }
 
     #[test]
